@@ -1,0 +1,26 @@
+{
+  "recommendations": [
+    "esbenp.prettier-vscode",
+    "eamodio.gitlens",
+    "ms-python.vscode-python",
+    "ms-vscode.cpptools",
+    "rust-lang.rust-analyzer",
+    "bradlc.vscode-tailwindcss",
+    "ms-azuretools.vscode-containers",
+    "ms-edgedevtools.vscode-edge-devtools",
+    "mikestead.dotenv",
+    "christian-kohler.path-intellisense",
+    "usernamehw.errorlens",
+    "streetsidesoftware.code-spell-checker",
+    "Gruntfuggly.todo-tree",
+    "wayou.vscode-todo-highlight",
+    "formulahendry.code-runner",
+    "foxundermoon.shell-format",
+    "timonwong.shellcheck",
+    "redhat.vscode-yaml",
+    "tamasfe.even-better-toml"
+  ],
+  "unwantedRecommendations": [
+    "ms-vscode.vscode-typescript-next"
+  ]
+}

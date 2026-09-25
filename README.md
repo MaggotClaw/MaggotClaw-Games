@@ -4,7 +4,7 @@ Windows-first project hub, Reader Mode, and no-API-key Voice Companion for
 MaggotClaw Games. The Long Rot is the first project used inside the app; it is
 not permanently built into the finished product.
 
-Current installed development version: `0.6.3`.
+Current installed development version: `1.28.0-beta`.
 
 For the complete current state, decisions, live-test results, and ordered next
 steps, read [`docs/project-status-2026-07-15.md`](docs/project-status-2026-07-15.md).
@@ -19,14 +19,13 @@ For a clean continuation in another Codex chat, use
 2. **Reader Mode** — Reader Copy selection, local caching, sentence playback,
    durable reading position, comments, recovery, and comment review.
 3. **Voice Companion** — free offline speech recognition into the ordinary
-   installed Codex Windows app, automatic Send, response detection, and local
-   neural reply reading. Codex is first; Claude and regular ChatGPT adapters
-   remain unfinished.
+   installed Claude, ChatGPT, Codex, or Antigravity IDE Windows app, automatic
+   Send, response detection, and local neural reply reading.
 
 Normal Voice Companion use requires no AI API key. It uses the user's existing
-signed-in Codex session. Vosk handles local speech recognition and Piper handles
-local neural reading. The older API experiment remains legacy code and must not
-become the default path.
+signed-in desktop sessions. Vosk handles local speech recognition and Piper
+handles local neural reading. The older API experiment remains legacy code and
+must not become the default path.
 
 ## Build and verification
 
@@ -38,9 +37,10 @@ cargo test --manifest-path src-tauri/Cargo.toml -j 1
 npm run desktop:build
 ```
 
-The NSIS installer is created under
-`src-tauri/target/release/bundle/nsis/`. The current installer is
-`MaggotClaw Games_0.6.3_x64-setup.exe`. Development installers are unsigned.
+The configured Windows build writes the NSIS installer under
+`C:\maggotclaw-temp\target\release\bundle\nsis\`. The current installer is
+`MaggotClaw Games_1.28.0-beta_x64-setup.exe`. Development installers are
+unsigned.
 
 ## Local project workspace
 
