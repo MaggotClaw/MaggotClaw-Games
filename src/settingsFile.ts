@@ -33,7 +33,8 @@ const EXACT_KEYS = [
   "mcg-active-project",
   "mcg-human-maker-editors",
   "mcg-claude-access",
-  "mcg-share-diagnostics"
+  "mcg-share-diagnostics",
+  "mcg-voice-model"
 ];
 
 // Keys that carry a profile name on the end, e.g. "mcg-nickname:MaggotClaw".

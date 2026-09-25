@@ -6,11 +6,11 @@ import { CommentRecorder } from "./recorder";
 import { TalkScreen } from "./TalkScreen";
 import { ProjectExplorer } from "./ProjectExplorer";
 import { deleteComment, loadDocument, loadPosition, loadRecoverableComments, loadSavedComments, saveComment, saveDocument, savePosition } from "./storage";
-import type { ConnectionSettings, DocumentRecord, ReaderComment } from "./types";
+import type { ConnectionSettings, DocumentRecord, ReaderComment, ProjectRole } from "./shared/types";
 import { loadVoiceSettings, saveVoiceSettings, type VoiceSettings } from "./voiceSettings";
 import { createConversationAdapter } from "./desktopConversation";
 import { downloadProject, formatWorkspaceTime, initializeWorkspace, openWorkspace, workspaceStatus, type DownloadProgress, type WorkspaceStatus } from "./projectWorkspace";
-import { canPerform, profileRole, realProfileRole, getViewAs, setViewAs, roleLabel, ROLE_ORDER, setProfileRole, type ProjectRole } from "./permissions";
+import { canPerform, profileRole, realProfileRole, getViewAs, setViewAs, roleLabel, ROLE_ORDER, setProfileRole } from "./permissions";
 import { decideAccessRequest, dismissAccessRequest, pendingRequests, submitAccessRequest, type AccessRequest } from "./accessRequests";
 import { makeRequestCode, makeUnlockCode, parseRequestCode, parseUnlockCode, unlockMatchesProfile } from "./accessCodes";
 import { fetchSharedReleases, isChapterUnlocked, loadUnlockedChapters, publishReleases, readerCopies, saveUnlockedChapters } from "./readerCopies";
@@ -182,13 +182,20 @@ async function openOkGoWindow(): Promise<void> {
   });
 }
 
-async function openCompanionWindow(): Promise<void> {
+async function openCompanionWindow(restartForTarget = false): Promise<void> {
   try {
     const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
     const existing = await WebviewWindow.getByLabel("companion");
     if (existing) {
-      try { await existing.show(); await existing.setFocus(); } catch { /* ignore */ }
-      return;
+      if (restartForTarget) {
+        // The bar reads its target when its webview starts. Recreate it after
+        // a target choice so an already-open bar cannot keep talking to the
+        // previously selected program.
+        try { await existing.close(); } catch { /* ignore */ }
+      } else {
+        try { await existing.show(); await existing.setFocus(); } catch { /* ignore */ }
+        return;
+      }
     }
     const win = new WebviewWindow("companion", {
       url: "index.html#companion",
@@ -263,7 +270,7 @@ export function App() {
   // them into every chapter and every window.
   const [rate, setRate] = useState(() => {
     const saved = loadVoiceSettings(localStorage.getItem("long-rot-reader-name") || "local").speechRate;
-    return [0.8, 1, 1.2].includes(saved) ? saved : 1;
+    return [0.65, 0.8, 1, 1.2, 1.4].includes(saved) ? saved : 1;
   });
   const [status, setStatus] = useState("Ready");
   const [loading, setLoading] = useState(false);
@@ -282,6 +289,12 @@ export function App() {
   const [commentsSending, setCommentsSending] = useState(false);
   const [commentsNote, setCommentsNote] = useState("");
   const [sleepMinutes, setSleepMinutes] = useState(0);
+  const [readerBarPosition, setReaderBarPosition] = useState<{ x: number; y: number } | null>(null);
+  const [reactionFlash, setReactionFlash] = useState<{ color: string; ts: number } | null>(null);
+  const [readerBarVisible, setReaderBarVisible] = useState(false);
+  const barTimeout = useRef(0);
+  const barDrag = useRef<{ active: boolean; offsetX: number; offsetY: number } | null>(null);
+  const readerBarRef = useRef<HTMLDivElement>(null);
   const [claudeLog, setClaudeLog] = useState<ActionRecord[]>(actionLog);
   const [claudeOn, setClaudeOn] = useState(claudeAccessOn);
   const [behaviour, setBehaviour] = useState<BehaviourDraft>(loadBehaviour);
@@ -327,6 +340,90 @@ export function App() {
   // Every chapter gets a fresh look for its page-exact copy — one chapter
   // lacking it must not condemn the next one to the fallback.
   useEffect(() => { setNoPageExact(false); }, [document?.localPath]);
+
+  useEffect(() => {
+    if (screen !== "reader") return;
+    const savedPosition = localStorage.getItem("reader-bar-position");
+    if (savedPosition) {
+      try { setReaderBarPosition(JSON.parse(savedPosition)); } catch { /* ignore */ }
+    }
+    const showBar = () => {
+      setReaderBarVisible(true);
+      clearTimeout(barTimeout.current);
+      barTimeout.current = window.setTimeout(() => setReaderBarVisible(false), 6000);
+    };
+    const onMouseMove = (event: MouseEvent) => {
+      const thresholdX = 260;
+      const thresholdY = 200;
+      if (
+        event.clientX >= window.innerWidth - thresholdX &&
+        event.clientY >= window.innerHeight - thresholdY
+      ) {
+        showBar();
+        return;
+      }
+      if (!readerBarRef.current) return;
+      const rect = readerBarRef.current.getBoundingClientRect();
+      const proximity = 120;
+      if (
+        event.clientX >= rect.left - proximity &&
+        event.clientX <= rect.right + proximity &&
+        event.clientY >= rect.top - proximity &&
+        event.clientY <= rect.bottom + proximity
+      ) {
+        showBar();
+      }
+    };
+    const onMouseDown = (event: MouseEvent) => {
+      if (!readerBarRef.current) return;
+      const bar = readerBarRef.current;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.closest("button") || target.closest("select") || target.closest("label"))) {
+        return;
+      }
+      if (!bar.contains(target)) return;
+      const rect = bar.getBoundingClientRect();
+      barDrag.current = {
+        active: true,
+        offsetX: event.clientX - rect.left,
+        offsetY: event.clientY - rect.top,
+      };
+      event.preventDefault();
+    };
+    const onMouseMoveDoc = (event: MouseEvent) => {
+      if (!barDrag.current?.active) return;
+      const x = event.clientX - barDrag.current.offsetX;
+      const y = event.clientY - barDrag.current.offsetY;
+      setReaderBarPosition({ x: Math.max(0, Math.min(window.innerWidth - 80, x)), y: Math.max(0, Math.min(window.innerHeight - 40, y)) });
+    };
+    const onMouseUp = () => {
+      if (barDrag.current?.active) {
+        barDrag.current = null;
+        if (readerBarRef.current) {
+          const rect = readerBarRef.current.getBoundingClientRect();
+          localStorage.setItem("reader-bar-position", JSON.stringify({ x: rect.left, y: rect.top }));
+        }
+      }
+    };
+    window.document.addEventListener("mousemove", onMouseMove);
+    window.document.addEventListener("mousedown", onMouseDown);
+    window.document.addEventListener("mousemove", onMouseMoveDoc);
+    window.document.addEventListener("mouseup", onMouseUp);
+    showBar();
+    return () => {
+      window.document.removeEventListener("mousemove", onMouseMove);
+      window.document.removeEventListener("mousedown", onMouseDown);
+      window.document.removeEventListener("mousemove", onMouseMoveDoc);
+      window.document.removeEventListener("mouseup", onMouseUp);
+      clearTimeout(barTimeout.current);
+    };
+  }, [screen]);
+
+  useEffect(() => {
+    if (!reactionFlash) return;
+    const timer = window.setTimeout(() => setReactionFlash(null), 2200);
+    return () => window.clearTimeout(timer);
+  }, [reactionFlash]);
   const startupRan = useRef(false);
   const settingsReturn = useRef<Screen>("home");
   const filesReturn = useRef<Screen>("project-workspace");
@@ -354,7 +451,7 @@ export function App() {
     if ("__TAURI_INTERNALS__" in window) {
       // Keep the main hub visible and open the compact bar as its own window.
       setScreen("home");
-      void openCompanionWindow();
+      void openCompanionWindow(true);
     } else {
       // Browser development has no second OS window; fall back to embedded mode.
       setScreen("talk");
@@ -837,12 +934,40 @@ export function App() {
     speakAt(segmentIndex, document);
   }
 
-  function moveBy(amount: number) {
-    if (!document) return;
+  function moveByParagraph(direction: number) {
+    if (!document || !document.segments.length) return;
+    const currentParagraph = document.segments[segmentIndex].paragraphIndex;
+    let targetIndex = segmentIndex;
+    if (direction < 0) {
+      if (document.segments[segmentIndex].sentenceIndex > 0) {
+        targetIndex = document.segments.findIndex((s) => s.paragraphIndex === currentParagraph && s.sentenceIndex === 0);
+      } else {
+        const prevParagraph = currentParagraph - 1;
+        if (prevParagraph >= 0) {
+          targetIndex = document.segments.findIndex((s) => s.paragraphIndex === prevParagraph && s.sentenceIndex === 0);
+        }
+      }
+    } else {
+      const nextParagraph = currentParagraph + 1;
+      const nextParagraphSegments = document.segments.filter((s) => s.paragraphIndex === nextParagraph);
+      if (nextParagraphSegments.length > 0) {
+        targetIndex = document.segments.indexOf(nextParagraphSegments[0]);
+      }
+    }
+    if (targetIndex >= 0 && targetIndex !== segmentIndex) {
+      player.current.stop();
+      setPlaying(false);
+      setSegmentIndex(targetIndex);
+      setStatus(direction < 0 ? "Jumped to paragraph start" : "Jumped to next paragraph");
+    }
+  }
+
+  function restartChapter() {
+    if (!document || !document.segments.length) return;
     player.current.stop();
     setPlaying(false);
-    setSegmentIndex((current) => Math.max(0, Math.min(current + amount, document.segments.length - 1)));
-    setStatus("Position saved");
+    setSegmentIndex(0);
+    setStatus("Chapter restarted from the beginning");
   }
 
   function closeReader() {
@@ -926,6 +1051,13 @@ export function App() {
 
   // One tap, no interruption: a reaction anchored to the current sentence,
   // saved as a comment with no audio, sent with the normal Submit.
+  const emotionColors: Record<string, string> = {
+    "Loved It": "#e879a8",
+    Confused: "#ffd166",
+    Scared: "#ff4d4d",
+    Bored: "#7eb8da",
+  };
+
   async function quickReaction(label: string) {
     if (!document || !document.segments.length) return;
     const anchor = document.segments[segmentIndex];
@@ -954,6 +1086,7 @@ export function App() {
       createdAt: now,
       updatedAt: now
     });
+    setReactionFlash({ color: emotionColors[label] || "#ffffff", ts: Date.now() });
     setStatus(`${label} — noted right here. It goes to MaggotClaw with your next Submit.`);
   }
 
@@ -1346,7 +1479,7 @@ export function App() {
 
       <section className="directions-grid">
         <article><h2>Reader Mode</h2><p>The book itself. Pick a chapter, then choose Narrated (she reads to you, sentence by sentence) or Read myself (a normal book page). Locked chapters are not released yet. Press Comment while reading to record a note tied to the exact sentence.</p><button className="guide-link" onClick={() => { void openWalkthroughWindow("reader-start"); }}>Show Me →</button></article>
-        <article><h2>Voice Companion</h2><p>Talk out loud and your words are typed into Claude, Codex, or Antigravity IDE for you. The little bar floats above the AI program: microphone to start, + to add time, ➤ to send now, ■ to stop, ✕ to close.</p><button className="guide-link" onClick={() => { void openWalkthroughWindow("voice-companion"); }}>Show Me →</button></article>
+        <article><h2>Voice Companion</h2><p>Talk out loud and your words are typed into Claude, ChatGPT, Codex, or Antigravity IDE for you. The little bar floats above the AI program: microphone to start, + to add time, ➤ to send now, ■ to stop, ✕ to close.</p><button className="guide-link" onClick={() => { void openWalkthroughWindow("voice-companion"); }}>Show Me →</button></article>
         <article><h2>Projects</h2><p>The working side. Open a project to see its workspace: Explore Files browses every chapter and codex, Chapters shows what is finished, Codex is the story brain, and the search finds every mention of anything. Download or Update refreshes your local copies from Dropbox.</p><button className="guide-link" onClick={() => { void openWalkthroughWindow("projects-tour"); }}>Show Me →</button></article>
         <article><h2>Messages</h2><p>Rooms for readers, editors, and the author. Post in a room, or open the full Messages window (Discord) for voice calls. Access requests also land there for the owner.</p><button className="guide-link" onClick={() => { void openWalkthroughWindow("messages-tour"); }}>Show Me →</button></article>
         <article><h2>Requesting more access</h2><p>Everyone starts as a Reader. Request access sends your ask to the owner; when approved you get an unlock code — paste it under Enter unlock code and your new role is live.</p><button className="guide-link" onClick={() => { void openWalkthroughWindow("ask-for-access"); }}>Show Me →</button></article>
@@ -1436,7 +1569,7 @@ export function App() {
       </button>
       <section className="mode-grid">
         <button className="mode-card" onClick={() => setScreen("library")}><img className="mode-icon image-icon" src={activeProject().icon} alt="" /><span><strong>Reader Mode</strong><small>Read or listen, save your place, and record comments.</small></span><span>→</span></button>
-        <button className="mode-card voice-mode" onClick={() => setScreen("voice-targets")}><span className="mode-icon voice-mic-mark" aria-hidden="true" /><span><strong>Voice Companion</strong><small>Talk with Claude, Codex, or Antigravity IDE now. ChatGPT will be added later.</small></span><span>→</span></button>
+        <button className="mode-card voice-mode" onClick={() => setScreen("voice-targets")}><span className="mode-icon voice-mic-mark" aria-hidden="true" /><span><strong>Voice Companion</strong><small>Talk with Claude, ChatGPT, Codex, or Antigravity IDE.</small></span><span>→</span></button>
         {/* Rooms of the app, not controls: you go here and work. The order is
             his: reading and talking first, then the owner's daily work, then
             the people and settings behind it, and Tell MaggotClaw last. */}
@@ -1762,7 +1895,7 @@ export function App() {
           <button disabled={!!inspectBusy} onClick={() => {
             setInspectBusy("first"); setInspectFirst(""); setInspectSent("");
             void import("@tauri-apps/api/core")
-              .then(({ invoke }) => invoke<string>("inspect_conversation_text", { target: aiTarget === "codex" ? "codex" : aiTarget === "antigravity" ? "antigravity" : "claude" }))
+              .then(({ invoke }) => invoke<string>("inspect_conversation_text", { target: aiTarget === "grok" ? "focused" : aiTarget }))
               .then(setInspectFirst)
               .catch((error) => setInspectFirst(message(error)))
               .finally(() => setInspectBusy(""));
@@ -1773,7 +1906,7 @@ export function App() {
           <button disabled={!!inspectBusy} onClick={() => {
             setInspectBusy("second"); setInspectSecond(""); setInspectSent("");
             void import("@tauri-apps/api/core")
-              .then(({ invoke }) => invoke<string>("inspect_conversation_text", { target: aiTarget === "codex" ? "codex" : aiTarget === "antigravity" ? "antigravity" : "claude" }))
+              .then(({ invoke }) => invoke<string>("inspect_conversation_text", { target: aiTarget === "grok" ? "focused" : aiTarget }))
               .then(setInspectSecond)
               .catch((error) => setInspectSecond(message(error)))
               .finally(() => setInspectBusy(""));
@@ -1812,7 +1945,7 @@ export function App() {
           : aiTarget === "antigravity"
           ? "Antigravity IDE can be talked to through the Voice Companion. It cannot act inside the app."
           : aiTarget === "current"
-          ? "The companion follows whichever program is in focus right now: Claude, Codex, or Antigravity IDE."
+          ? "The companion follows whichever program is in focus right now: Claude, ChatGPT, Codex, or Antigravity IDE."
           : "The rules above are saved where this assistant can read them if it has the project connected. Otherwise use Copy It Instead and paste them into its own settings. It cannot act inside the app."}</p>
       </section>
 
@@ -1957,7 +2090,7 @@ export function App() {
   }
 
   if (screen === "voice-targets") {
-    return <main className="app-shell target-screen"><header className="topbar"><button className="text-button" onClick={() => setScreen("home")}>← Back</button><span className="eyebrow">Voice Companion</span><button className="who-chip" onClick={() => setScreen("profile")} title="Your profile">{readerName} · {roleLabel(role)}</button></header><section className="library-heading"><div><h2>Choose the program</h2><p>The companion controls the normal Windows program you already use.</p></div></section><section className="home-toolbar page"><button className="pill-button chip" onClick={() => openSettingsFrom("voice-targets")}>Voice Settings</button></section>      <section className="target-grid"><button className="target-card available" onClick={() => openVoiceTarget("claude")}><strong>Claude</strong><small>Available now</small></button><button className="target-card available" onClick={() => openVoiceTarget("codex")}><strong>Codex</strong><small>Available now</small></button><button className="target-card available" onClick={() => openVoiceTarget("antigravity")}><strong>Antigravity IDE</strong><small>Available now</small></button><button className="target-card" disabled><strong>ChatGPT</strong><small>Coming later</small></button></section></main>;
+    return <main className="app-shell target-screen"><header className="topbar"><button className="text-button" onClick={() => setScreen("home")}>← Back</button><span className="eyebrow">Voice Companion</span><button className="who-chip" onClick={() => setScreen("profile")} title="Your profile">{readerName} · {roleLabel(role)}</button></header><section className="library-heading"><div><h2>Choose the program</h2><p>The companion controls the normal Windows program you already use.</p></div></section><section className="home-toolbar page"><button className="pill-button chip" onClick={() => openSettingsFrom("voice-targets")}>Voice Settings</button></section>      <section className="target-grid"><button className="target-card available" onClick={() => openVoiceTarget("claude")}><strong>Claude</strong><small>Available now</small></button><button className="target-card available" onClick={() => openVoiceTarget("chatgpt")}><strong>ChatGPT</strong><small>Available now</small></button><button className="target-card available" onClick={() => openVoiceTarget("codex")}><strong>Codex</strong><small>Available now</small></button><button className="target-card available" onClick={() => openVoiceTarget("antigravity")}><strong>Antigravity IDE</strong><small>Available now</small></button></section></main>;
   }
 
   if (screen === "comments") {
@@ -2028,11 +2161,12 @@ ${item.transcriptionConfirmed}`;
 
   if (screen === "reader" && document) {
     const current = document.segments[segmentIndex];
-    // Word's own picture of the chapter sits beside the chapter, same name.
     const pageExactPath = document.localPath && /\.docx$/i.test(document.name)
       ? document.localPath.replace(/\.docx$/i, ".pdf")
       : null;
     const progress = document.segments.length ? Math.round(((segmentIndex + 1) / document.segments.length) * 100) : 0;
+    const reactionLabel = reactionFlash ? (Object.keys(emotionColors) as (keyof typeof emotionColors)[]).find((key) => emotionColors[key] === reactionFlash.color) ?? "" : "";
+    const reactionCardClass = reactionFlash ? `reaction-flash-${reactionLabel.toLowerCase().replace(/\s+/g, "-")}` : "";
     return (
       <main className="app-shell reader-shell">
         <header className="topbar">
@@ -2054,7 +2188,7 @@ ${item.transcriptionConfirmed}`;
           // The page Word itself drew — filled headers, text boxes, 3D
           // lettering and all. Both tabs show the identical page at the
           // identical size; Narrated adds the line the voice is on.
-          ? <article className="reading-card self-read page-exact-card">
+          ? <article className={`reading-card self-read page-exact-card ${reactionCardClass}`}>
               <PageExactDocument
                 localRelativePath={pageExactPath}
                 highlightSentence={readMyself ? undefined : current?.text}
@@ -2064,54 +2198,79 @@ ${item.transcriptionConfirmed}`;
           : readMyself
           ? (document.localPath && /\.docx$/i.test(document.name)
             // No page-exact copy published for this chapter yet.
-            ? <article className="reading-card self-read word-faithful"><WordDocument localRelativePath={document.localPath} /></article>
+            ? <article className={`reading-card self-read word-faithful ${reactionCardClass}`}><WordDocument localRelativePath={document.localPath} /></article>
             : document.html
-            ? <article className="reading-card self-read word-styled" dangerouslySetInnerHTML={{ __html: document.html }} />
-            : <article className="reading-card self-read">
+            ? <article className={`reading-card self-read word-styled ${reactionCardClass}`} dangerouslySetInnerHTML={{ __html: document.html }} />
+            : <article className={`reading-card self-read ${reactionCardClass}`}>
                 {Object.values(document.segments.reduce<Record<number, string[]>>((acc, segment) => {
                   (acc[segment.paragraphIndex] ??= []).push(segment.text);
                   return acc;
                 }, {})).map((sentences, index) => <p key={index}>{sentences.join(" ")}</p>)}
               </article>)
-          : <article className="reading-card" aria-live="polite">
+          : <article className={`reading-card ${reactionCardClass}`} aria-live="polite">
               <p className="context">{document.segments[segmentIndex - 1]?.text}</p>
               <p className="current-sentence">{current?.text || "This file has no readable text."}</p>
               <p className="context">{document.segments[segmentIndex + 1]?.text}</p>
             </article>}
-        <section className="reaction-row" aria-label="Quick reactions">
-          {["Loved It", "Confused", "Scared", "Bored"].map((label) =>
-            <button key={label} disabled={!document.segments.length} onClick={() => void quickReaction(label)}>{label}</button>)}
-        </section>
-        <section className="primary-controls" aria-label="Reading controls">
-          <button className="control secondary" onClick={() => moveBy(-1)}>Previous</button>
-          <button className="control primary" onClick={togglePlayback}>{playing ? "Pause" : "Continue"}</button>
-          <button className="control comment" onClick={() => void startComment()} disabled={!document.segments.length}>Comment</button>
-        </section>
-        <section className="secondary-controls">
-          <button onClick={() => { player.current.stop(); speakAt(segmentIndex); }}>Repeat Sentence</button>
-          <button onClick={() => moveBy(1)}>Forward</button>
-          <ReadSelectionButton rate={rate} />
-          <label>Speed
-            <select value={rate} onChange={(event) => {
-              const next = Number(event.target.value);
-              player.current.stop(); setPlaying(false); setRate(next);
-              // The choice sticks: every chapter and window reads at this speed.
-              saveVoiceSettings(readerName || "local", { ...loadVoiceSettings(readerName || "local"), speechRate: next });
-            }}>
-              <option value="0.8">Slower</option><option value="1">Normal</option><option value="1.2">Faster</option>
-            </select>
-          </label>
-          <label>Sleep
-            <select value={sleepMinutes} onChange={(event) => {
-              const minutes = Number(event.target.value);
-              setSleepMinutes(minutes);
-              sleepDeadline.current = minutes ? Date.now() + minutes * 60000 : 0;
-              setStatus(minutes ? `Sleep Timer set — she stops in ${minutes} minutes and saves your place.` : "Sleep Timer off");
-            }}>
-              <option value="0">Off</option><option value="15">15 Min</option><option value="30">30 Min</option><option value="60">60 Min</option>
-            </select>
-          </label>
-        </section>
+        <div
+          ref={readerBarRef}
+          className={`reader-floater ${readerBarVisible ? "visible" : ""}`}
+          style={{
+            left: readerBarPosition ? `${readerBarPosition.x}px` : undefined,
+            top: readerBarPosition ? `${readerBarPosition.y}px` : undefined,
+            right: readerBarPosition ? undefined : 12,
+            bottom: readerBarPosition ? undefined : 12,
+          }}
+          onMouseEnter={() => { clearTimeout(barTimeout.current); setReaderBarVisible(true); }}
+          onMouseLeave={() => { barTimeout.current = window.setTimeout(() => setReaderBarVisible(false), 6000); }}
+          onMouseDown={(event) => {
+            const target = event.target as HTMLElement | null;
+            if (target && (target.closest("button") || target.closest("select") || target.closest("label"))) return;
+            if (!readerBarRef.current) return;
+            const bar = readerBarRef.current;
+            const rect = bar.getBoundingClientRect();
+            barDrag.current = { active: true, offsetX: event.clientX - rect.left, offsetY: event.clientY - rect.top };
+            event.preventDefault();
+          }}
+        >
+          <div className="reader-floater-inner">
+            <div className="emotion-group">
+              <button className="emotion-btn loved" onClick={() => void quickReaction("Loved It")} title="Loved It">♥</button>
+              <button className="emotion-btn confused" onClick={() => void quickReaction("Confused")} title="Confused">?</button>
+              <button className="emotion-btn scared" onClick={() => void quickReaction("Scared")} title="Scared">!</button>
+              <button className="emotion-btn bored" onClick={() => void quickReaction("Bored")} title="Bored">−</button>
+            </div>
+            <div className="floater-divider" />
+            <button onClick={() => moveByParagraph(-1)} title="Previous paragraph">◀◀</button>
+            <button className="floater-primary" onClick={togglePlayback} title={playing ? "Pause" : "Continue"}>
+              {playing ? "⏸" : "▶"}
+            </button>
+            <button onClick={() => void startComment()} title="Comment" disabled={!document.segments.length}>💬</button>
+            <button onClick={() => { player.current.stop(); speakAt(segmentIndex); }} title="Repeat">↻</button>
+            <button onClick={() => moveByParagraph(1)} title="Next paragraph">▶▶</button>
+            <div className="floater-divider" />
+            <button onClick={() => restartChapter()} title="Restart chapter">⟲</button>
+            <label className="floater-label">Speed
+              <select value={rate} onChange={(event) => {
+                const next = Number(event.target.value);
+                player.current.stop(); setPlaying(false); setRate(next);
+                saveVoiceSettings(readerName || "local", { ...loadVoiceSettings(readerName || "local"), speechRate: next });
+              }}>
+                <option value="0.8">0.8</option><option value="1">1</option><option value="1.2">1.2</option>
+              </select>
+            </label>
+            <label className="floater-label">Sleep
+              <select value={sleepMinutes} onChange={(event) => {
+                const minutes = Number(event.target.value);
+                setSleepMinutes(minutes);
+                sleepDeadline.current = minutes ? Date.now() + minutes * 60000 : 0;
+                setStatus(minutes ? `Sleep Timer set — she stops in ${minutes} minutes and saves your place.` : "Sleep Timer off");
+              }}>
+                <option value="0">Off</option><option value="15">15</option><option value="30">30</option><option value="60">60</option>
+              </select>
+            </label>
+          </div>
+        </div>
         {(() => {
           const questions = questionsForChapter(chapterNumberFromName(document.name));
           return questions.length ? <section className="question-card">
@@ -2615,11 +2774,11 @@ function WorkspaceFilesScreen({ role, readerName, client, onBack, onProfile }: {
 function HumanMakerScreen({ readerName, role, onBack, onProfile }: { readerName: string; role: ProjectRole; onBack: () => void; onProfile: () => void }) {
   // Defaults to whichever AI he normally talks to, but can be redirected for
   // one audit without disturbing that setting.
-  const [sendTo, setSendTo] = useState<"claude" | "codex" | "antigravity">(() => {
+  const [sendTo, setSendTo] = useState<"claude" | "codex" | "chatgpt" | "antigravity" | "focused">(() => {
     // "auto" is a valid everyday setting but means nothing here — the audit
     // has to name where it is going, so fall back to Claude.
     const target = loadVoiceSettings(localStorage.getItem("long-rot-reader-name") || "local").target;
-    return target === "codex" || target === "antigravity" ? target : "claude";
+    return target === "codex" || target === "chatgpt" || target === "antigravity" ? target : "claude";
   });
   const [docs, setDocs] = useState<ProjectDocument[]>([]);
   const [chosen, setChosen] = useState("");
@@ -2679,7 +2838,12 @@ function HumanMakerScreen({ readerName, role, onBack, onProfile }: { readerName:
       const adapter = createConversationAdapter(sendTo);
       if (!adapter.sendMessage) throw new Error("This computer cannot type into another program.");
       await adapter.sendMessage(brief);
-      setNote(`Audit sent to ${sendTo === "codex" ? "Codex" : "Claude"}. Say Ok Go there for the humanizing pass.`);
+       const targetLabel = sendTo === "chatgpt" ? "ChatGPT"
+         : sendTo === "codex" ? "Codex"
+         : sendTo === "antigravity" ? "Antigravity IDE"
+         : sendTo === "focused" ? "the focused program"
+         : "Claude";
+       setNote(`Audit sent to ${targetLabel}. Say Ok Go there for the humanizing pass.`);
     } catch (error) {
       setNote(`${message(error)} The audit was not sent — use Copy Audit instead.`);
     } finally {
@@ -2725,15 +2889,17 @@ function HumanMakerScreen({ readerName, role, onBack, onProfile }: { readerName:
         <textarea rows={8} value={text} placeholder="Paste a passage here…" onChange={(event) => { setText(event.target.value); setReport(null); }} />
       </label>
       <div className="form-actions">
-        <button className="primary" disabled={busy || !text.trim()} onClick={runAudit}>{busy ? "Opening…" : "Run The Audit"}</button>
-        {report && <>
-          <button className="primary" onClick={() => void sendToAI()} disabled={busy}>Send Audit To {sendTo === "codex" ? "Codex" : sendTo === "antigravity" ? "Antigravity IDE" : "Claude"}</button>
+          <button className="primary" disabled={busy || !text.trim()} onClick={runAudit}>{busy ? "Opening…" : "Run The Audit"}</button>
+          {report && <>
+            <button className="primary" onClick={() => void sendToAI()} disabled={busy}>Send Audit To {sendTo === "codex" ? "Codex" : sendTo === "antigravity" ? "Antigravity IDE" : sendTo === "focused" ? "Focused box" : "Claude"}</button>
           {/* Sending somewhere else this once must not change the everyday
               choice in Settings, so this picker is its own thing. */}
-          <label className="send-target">Send to<select value={sendTo} onChange={(event) => setSendTo(event.target.value as "claude" | "codex" | "antigravity")}>
+          <label className="send-target">Send to<select value={sendTo} onChange={(event) => setSendTo(event.target.value as "claude" | "codex" | "chatgpt" | "antigravity" | "focused")}>
             <option value="claude">Claude</option>
+            <option value="chatgpt">ChatGPT</option>
             <option value="codex">Codex</option>
             <option value="antigravity">Antigravity IDE</option>
+            <option value="focused">Focused box</option>
           </select></label>
           <button onClick={() => void copyForAI()}>Copy Audit Instead</button>
         </>}
@@ -3318,7 +3484,7 @@ function Settings({ initial, voiceOnly, onSave, onCancel, onRequestAccess, onEnt
     <p>Saved for {profile} on this computer when you press Save.</p>
     {voiceOnly && <>
     <p className="eyebrow">Voice Companion</p>
-    <label>Talk to<select value={voice.target} onChange={(event) => updateVoice({ target: event.target.value as VoiceSettings["target"] })}><option value="claude">Claude</option><option value="codex">Codex</option><option value="antigravity">Antigravity IDE</option><option value="current">Current Window</option></select></label>
+    <label>Talk to<select value={voice.target} onChange={(event) => updateVoice({ target: event.target.value as VoiceSettings["target"] })}>          <option value="claude">Claude</option><option value="chatgpt">ChatGPT</option><option value="codex">Codex</option><option value="antigravity">Antigravity IDE</option><option value="current">Current Window</option><option value="focused">Focused box</option></select></label>
     <label>Send after silence<input type="number" min="0.5" max="30" step="0.5" value={voice.silenceSeconds} onChange={(event) => updateVoice({ silenceSeconds: Number(event.target.value) })} /></label>
     <label>Add Time button<input type="number" min="1" max="120" step="1" value={voice.addSeconds} onChange={(event) => updateVoice({ addSeconds: Number(event.target.value) })} /></label>
     {/* One voice ships in the installer; the rest are fetched once, so a
@@ -3350,7 +3516,7 @@ function Settings({ initial, voiceOnly, onSave, onCancel, onRequestAccess, onEnt
       }}>{voiceBusy ? "Fetching…" : "Get This Voice"}</button>
     </div>}
     {voiceNote && <small className="board-hint">{voiceNote}</small>}
-    <label>Reading speed<select value={voice.speechRate} onChange={(event) => updateVoice({ speechRate: Number(event.target.value) })}><option value="0.8">Slower</option><option value="1">Normal</option><option value="1.2">Faster</option><option value="1.4">Much faster</option></select></label>
+    <label>Reading speed<select value={voice.speechRate} onChange={(event) => updateVoice({ speechRate: Number(event.target.value) })}><option value="0.65">Slow storyteller</option><option value="0.8">Slower</option><option value="1">Normal</option><option value="1.2">Faster</option><option value="1.4">Much faster</option></select></label>
     <label className="check-setting"><input type="checkbox" checked={voice.readRepliesAutomatically} onChange={(event) => updateVoice({ readRepliesAutomatically: event.target.checked })} /> Read replies automatically</label>
     <label className="check-setting"><input type="checkbox" checked={voice.listenAfterReading} onChange={(event) => updateVoice({ listenAfterReading: event.target.checked })} /> Listen again after reading</label>
     <label className="check-setting"><input type="checkbox" checked={voice.skipContentBoxes} onChange={(event) => updateVoice({ skipContentBoxes: event.target.checked })} /> Skip code and output boxes</label>

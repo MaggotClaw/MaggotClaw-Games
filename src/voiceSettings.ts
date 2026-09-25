@@ -1,4 +1,4 @@
-export type ConversationTargetChoice = "auto" | "claude" | "codex" | "antigravity";
+export type ConversationTargetChoice = "auto" | "claude" | "codex" | "chatgpt" | "antigravity" | "current" | "focused";
 
 export interface VoiceSettings {
   silenceSeconds: number;
@@ -31,7 +31,6 @@ function key(profile: string): string {
 export function loadVoiceSettings(profile: string): VoiceSettings {
   try {
     const raw = JSON.parse(localStorage.getItem(key(profile)) || "{}");
-    if (raw.target === "current") raw.target = "antigravity";
     return { ...defaultVoiceSettings, ...raw };
   } catch {
     return defaultVoiceSettings;
@@ -41,4 +40,3 @@ export function loadVoiceSettings(profile: string): VoiceSettings {
 export function saveVoiceSettings(profile: string, settings: VoiceSettings): void {
   localStorage.setItem(key(profile), JSON.stringify(settings));
 }
-

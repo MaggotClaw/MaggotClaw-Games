@@ -13,12 +13,10 @@ import { loadVoiceSettings } from "./voiceSettings";
 type Phase = "ready" | "counting" | "sending" | "sent" | "failed";
 
 export function OkGoButton({ readerName, onClose }: { readerName: string; onClose: () => void }) {
-  const settings = loadVoiceSettings(readerName);
   const [phase, setPhase] = useState<Phase>("ready");
   const [count, setCount] = useState(3);
   const [note, setNote] = useState("");
   const timer = useRef(0);
-  const adapter = useRef(createConversationAdapter(settings.target));
 
   useEffect(() => () => { if (timer.current) window.clearInterval(timer.current); }, []);
 
@@ -60,8 +58,10 @@ export function OkGoButton({ readerName, onClose }: { readerName: string; onClos
   async function send() {
     setPhase("sending");
     try {
-      if (!adapter.current.sendMessage) throw new Error("The installed Windows app is needed to send OK GO.");
-      await adapter.current.sendMessage("OK GO");
+      // The target can change while this little window stays open.
+      const adapter = createConversationAdapter(loadVoiceSettings(readerName).target);
+      if (!adapter.sendMessage) throw new Error("The installed Windows app is needed to send OK GO.");
+      await adapter.sendMessage("OK GO");
       setPhase("sent");
       setNote("OK GO sent.");
       window.setTimeout(() => { setPhase("ready"); setCount(3); }, 2200);

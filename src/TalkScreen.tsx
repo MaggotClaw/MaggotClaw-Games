@@ -155,6 +155,7 @@ export function TalkScreen({ readerName, onBack, onSettings, companion = false }
       setStatus("The automatic loop requires the installed Windows application.");
       return;
     }
+    if (state !== "idle") return;
     let stopped = false;
     let timer = 0;
     const check = () => {
@@ -164,7 +165,7 @@ export function TalkScreen({ readerName, onBack, onSettings, companion = false }
         if (result.name) setTargetName(result.name);
         setStatus(result.ready ? `${result.name} connected — press Start Talking` : `TARGET NOT READY: ${result.detail || "unknown"}`);
         document.title = result.ready ? "READY" : "NOT READY";
-        if (!result.ready) timer = window.setTimeout(check, 2000);
+        timer = window.setTimeout(check, 2000);
       }).catch((error) => {
         if (stopped) return;
         setStatus(`STATUS CHECK FAILED: ${message(error)}`);
@@ -174,7 +175,7 @@ export function TalkScreen({ readerName, onBack, onSettings, companion = false }
     };
     check();
     return () => { stopped = true; window.clearTimeout(timer); };
-  }, [adapter]);
+  }, [adapter, state]);
 
   useEffect(() => {
     if (!("__TAURI_INTERNALS__" in window)) return;
@@ -254,7 +255,11 @@ export function TalkScreen({ readerName, onBack, onSettings, companion = false }
           const latest = await adapter.readCopiedResponse();
           if (cycle !== playbackCycle.current) { window.clearInterval(timer); return; }
           // Never read our own just-sent words back as the answer.
-          if (latest.trim() && latest.trim() !== sentWords.current) {
+          if (
+            latest.trim()
+            && latest.trim() !== sentWords.current
+            && latest.trim() !== baselineResponseText.current
+          ) {
             window.clearInterval(timer);
             // Already part-way through reading it aloud — add the rest rather
             // than starting the whole answer again from the beginning.
@@ -430,10 +435,10 @@ export function TalkScreen({ readerName, onBack, onSettings, companion = false }
       console.log("[talk] finishAndSend words=", JSON.stringify(words), "transcription=", JSON.stringify(result.transcription), "transcript=", JSON.stringify(transcript), "transcriptRef=", JSON.stringify(transcriptRef.current));
       if (!words) {
         await adapter.clearDraft?.();
-        setState("sending");
-        setStatus("No words heard — sending silent test message…");
-        words = "(silent test)";
-        document.title = "SILENT TEST";
+        setState("idle");
+        setStatus("No words heard — nothing was sent. Press Start Talking to try again.");
+        document.title = "READY";
+        return;
       }
       if (!adapter.sendMessage || !adapter.responseState) throw new Error("Automatic Send requires the installed Windows companion.");
       baselineResponseCount.current = (await adapter.responseState()).completedResponseCount;
@@ -636,11 +641,12 @@ export function TalkScreen({ readerName, onBack, onSettings, companion = false }
     onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; }}
     onDrop={(event) => { event.preventDefault(); readDroppedText(event.dataTransfer.getData("text/plain")); }}
     data-tauri-drag-region onMouseDown={(event) => { if (!(event.target as HTMLElement).closest("button") && "__TAURI_INTERNALS__" in window) void getCurrentWindow().startDragging().catch(() => undefined); }}>
-    <button className="icon-control main-mic" aria-label="Start talking" title="TALK TEST" disabled={busy || !targetReady || !speechReady || listening} onClick={startTalking} />
+    {!targetReady && <div className="status-text">{status.replace(/^TARGET NOT READY: /, '') || 'waiting…'}</div>}
+    {targetReady && <span className="target-badge">{targetName}</span>}
+    <button className="icon-control main-mic" aria-label="Start talking" title="Start talking" disabled={busy || !targetReady || !speechReady || listening} onClick={startTalking} />
     <button className="icon-control" aria-label={`Add ${settings.addSeconds} seconds`} title={`Add ${settings.addSeconds} seconds`} disabled={!listening} onClick={addTime}>＋</button>
     <span className={`voice-wave ${listening && audioLevel <= 3 ? "no-mic-sound" : ""}`} aria-label={listening ? `Microphone level ${audioLevel}` : "Voice waveform"}>{waveHeights.map((height, index) => <i key={index} style={listening ? { height: `${Math.max(3, Math.round(height * liveScale))}px` } : undefined} />)}</span>
     <span className="countdown-display">{secondsRemaining.toFixed(1)}s</span>
-    <span className="debug-state" style={{position:'absolute',bottom:'2px',left:'4px',fontSize:'9px',color:'#0f0',background:'#0008',padding:'1px 4px',borderRadius:'3px',pointerEvents:'none'}}>{state} | ready={String(targetReady)} speech={String(speechReady)}</span>
     <button className="icon-control send-control" aria-label="Send now" title="Send now" disabled={!listening} onClick={finishAndSend}>➤</button>
     <button className="icon-control" aria-label={playing ? "Pause reading" : "Continue reading"} title={state === "waiting" ? "Read the reply now" : playing ? "Pause" : "Play"} disabled={!reading && state !== "waiting"} onClick={() => { if (state === "waiting") void forceReadReply(); else pauseOrContinue(); }}>{playing ? "Ⅱ" : "▶"}</button>
     <button className="icon-control" aria-label="Skip reply" title="Skip reply" disabled={!reading} onClick={skipReply}>≫</button>

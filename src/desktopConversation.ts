@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export interface DesktopConversationTarget {
-  id: "auto" | "claude" | "codex" | "antigravity";
+  id: "auto" | "claude" | "codex" | "chatgpt" | "antigravity" | "current" | "focused";
   name: string;
 }
 
@@ -48,11 +48,11 @@ export class ClipboardConversationAdapter implements DesktopConversationAdapter 
 }
 
 export class WindowsConversationAdapter implements DesktopConversationAdapter {
-  readonly target = { id: "auto" as const, name: "Claude or Codex or Antigravity IDE" };
+  readonly target = { id: "auto" as const, name: "Claude, ChatGPT, Codex, or Antigravity IDE" };
   // "auto" is sent to the backend as no preference so it falls back to detection.
   private readonly choice: string | null;
 
-  constructor(choice: "auto" | "claude" | "codex" | "antigravity" = "auto") {
+  constructor(choice: "auto" | "claude" | "codex" | "chatgpt" | "antigravity" | "current" | "focused" = "auto") {
     this.choice = choice === "auto" ? null : choice;
   }
 
@@ -89,6 +89,6 @@ export class WindowsConversationAdapter implements DesktopConversationAdapter {
   }
 }
 
-export function createConversationAdapter(choice: "auto" | "claude" | "codex" | "antigravity" = "auto"): DesktopConversationAdapter & { status?: () => Promise<ConversationTargetStatus> } {
+export function createConversationAdapter(choice: "auto" | "claude" | "codex" | "chatgpt" | "antigravity" | "current" | "focused" = "auto"): DesktopConversationAdapter & { status?: () => Promise<ConversationTargetStatus> } {
   return "__TAURI_INTERNALS__" in window ? new WindowsConversationAdapter(choice) : new ClipboardConversationAdapter();
 }

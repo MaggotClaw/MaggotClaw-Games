@@ -186,7 +186,7 @@ export const WALKTHROUGHS: Walkthrough[] = [
     forOwner: false,
     why: "You can talk instead of type, and have the replies read back to you.",
     steps: [
-      { say: "Open Claude or Codex on your computer first, the way you normally would. Press Next when it is open.", screen: "home" },
+      { say: "Open Claude, ChatGPT, Codex, or Antigravity IDE on your computer first, the way you normally would. Press Next when it is open.", screen: "home" },
       { say: "Choose which program you are talking to, then press it to open the floating bar.", screen: "voice-targets" },
       { say: "The little bar floats above everything. Press the microphone and talk — your words appear in the AI. It sends by itself after a couple of seconds of quiet.", heads: "If the bar ever goes quiet after sending, press the ▶ button and it reads the latest reply." },
       { say: "The OK GO button on the main page works the same way: press it, it counts three, two, one, and sends OK GO. Press again during the countdown to call it off.", screen: "home" }

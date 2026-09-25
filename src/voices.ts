@@ -23,6 +23,7 @@ export const VOICES: Voice[] = [
   { file: "en_GB-cori-high.onnx", name: "Cori", accent: "British", note: "The voice that comes with the app.", megabytes: 0, bundled: true },
   { file: "en_GB-alba-medium.onnx", name: "Alba", accent: "Scottish", note: "Warmer and slower. Suits being read to at length.", megabytes: 63 },
   { file: "en_GB-northern_english_male-medium.onnx", name: "Northern", accent: "Northern English", note: "A man's voice, plain and unhurried.", megabytes: 63 },
+  { file: "en_GB-alan-medium.onnx", name: "Alan", accent: "British", note: "Mature British male, calm storyteller.", megabytes: 63 },
   { file: "en_US-lessac-high.onnx", name: "Lessac", accent: "American", note: "Clear and even. The easiest to follow at speed.", megabytes: 113 },
   { file: "en_US-ryan-high.onnx", name: "Ryan", accent: "American", note: "A man's voice with a little more weight to it.", megabytes: 113 }
 ];
