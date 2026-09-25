@@ -1,0 +1,39 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MaggotClaw Voice Companion",
+  "version": "1.28.0-beta",
+  "identifier": "com.maggotclaw.voice",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:4173",
+    "beforeBuildCommand": "npm run build:dictation && npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "MaggotClaw Voice Companion",
+        "width": 652,
+        "height": 92,
+        "resizable": true,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "resources": [
+      "resources/WindowsDictation.exe",
+      "resources/NAudio.dll",
+      "resources/Vosk.dll",
+      "resources/libvosk.dll",
+      "resources/vosk-model/**/*"
+    ]
+  }
+}
