@@ -7,18 +7,18 @@ not permanently built into the finished product.
 Current installed development version: `1.28.0-beta`.
 
 For the complete current state, decisions, live-test results, and ordered next
-steps, read [`docs/project-status-2026-07-15.md`](docs/project-status-2026-07-15.md).
-For a clean continuation in another Codex chat, use
-[`docs/new-chat-prompt-2026-07-15.md`](docs/new-chat-prompt-2026-07-15.md).
+steps, read `D:\BLUEPRINTS\instar Blueprint.md` (section 0.1 first). The old
+`docs\` folder (July 2026 status and hand-off prompts) was folded into that
+blueprint on 2026-10-13.
 
 ## Current application modes
 
-1. **Main MaggotClaw Games hub** — profile, settings, project selection, and
+1. **Main MaggotClaw Games hub** â€” profile, settings, project selection, and
    entry into the other modes. The multi-project dashboard is planned but not
    implemented yet.
-2. **Reader Mode** — Reader Copy selection, local caching, sentence playback,
+2. **Reader Mode** â€” Reader Copy selection, local caching, sentence playback,
    durable reading position, comments, recovery, and comment review.
-3. **Voice Companion** — free offline speech recognition into the ordinary
+3. **Voice Companion** â€” free offline speech recognition into the ordinary
    installed Claude, ChatGPT, Codex, or Antigravity IDE Windows app, automatic
    Send, response detection, and local neural reply reading.
 
