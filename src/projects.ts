@@ -15,6 +15,10 @@ export interface Project {
   sharedRoot?: string;
   icon: string;
   builtIn: boolean;
+  // The book's folder on this computer, relative to the user folder (or a full
+  // path). When set, "Update From Book Folder" reads it instead of Dropbox,
+  // which has been empty since 2026-08-26.
+  localFolder?: string;
 }
 
 // Where shared files are filed locally, so a codex never looks like it came
@@ -33,7 +37,7 @@ export function isSharedFile(sharedRoot: string | undefined, dropboxPath: string
 }
 
 export const BUILT_IN_PROJECTS: Project[] = [
-  { id: "long-rot", name: "The Long Rot", dropboxRoot: "/MaggotClaw Games/The Long Rot", sharedRoot: "/MaggotClaw Games", icon: "/long-rot-icon.png", builtIn: true },
+  { id: "long-rot", name: "The Long Rot", dropboxRoot: "/MaggotClaw Games/The Long Rot", sharedRoot: "/MaggotClaw Games", icon: "/long-rot-icon.png", builtIn: true, localFolder: "Desktop\\The Long Rot" },
   { id: "project-zero", name: "Project Zero Author", dropboxRoot: "/MaggotClaw Games/Project Zero Author", sharedRoot: "/MaggotClaw Games", icon: "/project-zero-icon.svg", builtIn: true }
 ];
 

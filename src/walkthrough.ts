@@ -195,7 +195,8 @@ export const WALKTHROUGHS: Walkthrough[] = [
 ];
 
 export function walkthroughsFor(isOwner: boolean): Walkthrough[] {
-  return WALKTHROUGHS.filter((w) => isOwner || !w.forOwner);
+  // The Voice Companion guide is hidden since the companion left the menu (2026-10-16, now Mouthpiece).
+  return WALKTHROUGHS.filter((w) => w.id !== "voice-companion" && (isOwner || !w.forOwner));
 }
 
 export function findWalkthrough(id: string): Walkthrough | undefined {

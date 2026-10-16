@@ -48,6 +48,40 @@ async function writeWordAiContext(dropboxPath: string, localRelativePath: string
   } catch { /* the document downloaded; only its AI copy is missing */ }
 }
 
+export interface LocalBookSync {
+  folder: string;
+  added: number;
+  updated: number;
+  unchanged: number;
+  removed: number;
+  leftOut: string[];
+  wordDocuments: string[];
+}
+
+// Brings the book folder on this computer into the workspace: new and changed
+// files are copied in (old copies kept in Backups), files gone from the folder
+// are tucked into Backups/Removed, and every Word chapter gets its readable
+// AI Context copy. The book folder itself is only read, never changed.
+export async function updateFromBookFolder(
+  folder: string,
+  onProgress: (progress: DownloadProgress) => void
+): Promise<DownloadProgress> {
+  await initializeWorkspace();
+  onProgress({ stage: "Reading the book folder…", completed: 0, total: 0, skipped: 0 });
+  const result = await invoke<LocalBookSync>("sync_local_book", { folder });
+  const words = result.wordDocuments;
+  for (let i = 0; i < words.length; i++) {
+    onProgress({ stage: `Reading the words out of ${words[i].split("/").pop()}`, completed: i, total: words.length, skipped: 0 });
+    await writeWordAiContext(words[i], words[i].slice("local:".length));
+  }
+  const changed = result.added + result.updated;
+  const summary = `Book folder read: ${result.added} new, ${result.updated} updated, ${result.unchanged} already current, ${result.removed} moved to Backups because they left the folder.`;
+  const leftOut = result.leftOut.length ? ` Left out ${result.leftOut.length} empty or title-only file${result.leftOut.length === 1 ? "" : "s"}.` : "";
+  const done = { stage: summary + leftOut, completed: changed, total: changed + result.unchanged, skipped: result.leftOut.length };
+  onProgress(done);
+  return done;
+}
+
 export function workspaceStatus(): Promise<WorkspaceStatus> {
   return invoke("project_workspace_status");
 }

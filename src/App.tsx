@@ -9,7 +9,7 @@ import { deleteComment, loadDocument, loadPosition, loadRecoverableComments, loa
 import type { ConnectionSettings, DocumentRecord, ReaderComment, ProjectRole } from "./shared/types";
 import { loadVoiceSettings, saveVoiceSettings, type VoiceSettings } from "./voiceSettings";
 import { createConversationAdapter } from "./desktopConversation";
-import { downloadProject, formatWorkspaceTime, initializeWorkspace, openWorkspace, workspaceStatus, type DownloadProgress, type WorkspaceStatus } from "./projectWorkspace";
+import { downloadProject, formatWorkspaceTime, initializeWorkspace, openWorkspace, updateFromBookFolder, workspaceStatus, type DownloadProgress, type WorkspaceStatus } from "./projectWorkspace";
 import { canPerform, profileRole, realProfileRole, getViewAs, setViewAs, roleLabel, ROLE_ORDER, setProfileRole } from "./permissions";
 import { decideAccessRequest, dismissAccessRequest, pendingRequests, submitAccessRequest, type AccessRequest } from "./accessRequests";
 import { makeRequestCode, makeUnlockCode, parseRequestCode, parseUnlockCode, unlockMatchesProfile } from "./accessCodes";
@@ -561,7 +561,9 @@ export function App() {
   // The Projects tile tells the truth about the workspace instead of a
   // hard-coded warning.
   useEffect(() => {
-    if (screen !== "projects" || !("__TAURI_INTERNALS__" in window)) return;
+    // Also on the front page, so its "things left to set up" list is not
+    // fooled into saying the book is missing before Projects was opened.
+    if ((screen !== "projects" && screen !== "home") || !("__TAURI_INTERNALS__" in window)) return;
     void workspaceStatus().then(setWorkspace).catch(() => undefined);
   }, [screen]);
 
@@ -1380,6 +1382,15 @@ export function App() {
     setWorkspaceBusy(true);
     setWorkspaceProgress(null);
     try {
+      // A project with a book folder on this computer reads that folder;
+      // Dropbox has been empty since 2026-08-26.
+      const folder = activeProject().localFolder;
+      if (folder) {
+        const local = await updateFromBookFolder(folder, setWorkspaceProgress);
+        setWorkspace(await workspaceStatus());
+        setStatus(`${local.stage} Your book folder was not changed.`);
+        return;
+      }
       // With keys, talk to Dropbox (or the bridge) directly; without keys, a
       // reader's machine downloads through its no-secrets catalog links.
       const result = getDropboxCreds() || !readerLinksConfigured()
@@ -1479,14 +1490,13 @@ export function App() {
 
       <section className="directions-grid">
         <article><h2>Reader Mode</h2><p>The book itself. Pick a chapter, then choose Narrated (she reads to you, sentence by sentence) or Read myself (a normal book page). Locked chapters are not released yet. Press Comment while reading to record a note tied to the exact sentence.</p><button className="guide-link" onClick={() => { void openWalkthroughWindow("reader-start"); }}>Show Me →</button></article>
-        <article><h2>Voice Companion</h2><p>Talk out loud and your words are typed into Claude, ChatGPT, Codex, or Antigravity IDE for you. The little bar floats above the AI program: microphone to start, + to add time, ➤ to send now, ■ to stop, ✕ to close.</p><button className="guide-link" onClick={() => { void openWalkthroughWindow("voice-companion"); }}>Show Me →</button></article>
-        <article><h2>Projects</h2><p>The working side. Open a project to see its workspace: Explore Files browses every chapter and codex, Chapters shows what is finished, Codex is the story brain, and the search finds every mention of anything. Download or Update refreshes your local copies from Dropbox.</p><button className="guide-link" onClick={() => { void openWalkthroughWindow("projects-tour"); }}>Show Me →</button></article>
+        <article><h2>Projects</h2><p>The working side. Open a project to see its workspace: Explore Files browses every chapter and codex, Chapters shows what is finished, Codex is the story brain, and the search finds every mention of anything. Update From Book Folder brings in everything from the book's folder on your desktop.</p><button className="guide-link" onClick={() => { void openWalkthroughWindow("projects-tour"); }}>Show Me →</button></article>
         <article><h2>Messages</h2><p>Rooms for readers, editors, and the author. Post in a room, or open the full Messages window (Discord) for voice calls. Access requests also land there for the owner.</p><button className="guide-link" onClick={() => { void openWalkthroughWindow("messages-tour"); }}>Show Me →</button></article>
         <article><h2>Requesting more access</h2><p>Everyone starts as a Reader. Request access sends your ask to the owner; when approved you get an unlock code — paste it under Enter unlock code and your new role is live.</p><button className="guide-link" onClick={() => { void openWalkthroughWindow("ask-for-access"); }}>Show Me →</button></article>
         <article><h2>Dashboard</h2><p>For the author and managers: approvals waiting, requests pulled from Discord, and what is connected. Approving posts the unlock code back automatically.</p><button className="guide-link" onClick={() => { void openWalkthroughWindow("release-chapter"); }}>Show Me →</button></article>
         {canPerform(role, "manage") && <article className="owner-directions"><h2>For MaggotClaw — One-Time Setup</h2><p>1. Settings → Owner → Project Files → <strong>Import From The Bridge</strong>, then Save. Your computer now talks to Dropbox itself — the bridge no longer needs to run.<br/>2. Projects → your project → View The File List → rate the files → <strong>Publish Reader Links</strong>. This makes the read-only links friends download the book through.<br/>3. Messages → <strong>Copy Messaging Key</strong>. Send that one key privately to each friend — it connects their chat and their book downloads.</p><button className="guide-link" onClick={() => { void openWalkthroughWindow("owner-setup"); }}>Show Me →</button></article>}
-        {canPerform(role, "manage") && <article className="owner-directions"><h2>For MaggotClaw — Everyday</h2><p><strong>Release a chapter:</strong> Dashboard → Released Chapters → tick it → Publish. Every reader's app picks it up when it next opens.<br/><strong>Someone asks for access:</strong> the alert appears when the app opens; approve from the dashboard and the unlock code posts back to Discord by itself.<br/><strong>Push your writing:</strong> Download or Update pulls the latest; files you drop in 05 Approved Uploads go up with Upload Approved. Revised chapters reach readers automatically — links always serve the newest version.<br/><strong>New app version for everyone:</strong> ask your assistant to build and push the update; friends get it from Check For Updates.</p><button className="guide-link" onClick={() => { void openWalkthroughWindow("release-chapter"); }}>Show Me →</button></article>}
-        <article><h2>Settings</h2><p>Voice Companion choices, updates and the share link, and for the owner: Discord keys and View as — see the whole app the way a Reader or Editor sees it, then click your name to come back.</p><button className="guide-link" onClick={() => { void openWalkthroughWindow("settings-again"); }}>Show Me →</button></article>
+        {canPerform(role, "manage") && <article className="owner-directions"><h2>For MaggotClaw — Everyday</h2><p><strong>Release a chapter:</strong> Dashboard → Released Chapters → tick it → Publish. Every reader's app picks it up when it next opens.<br/><strong>Someone asks for access:</strong> the alert appears when the app opens; approve from the dashboard and the unlock code posts back to Discord by itself.<br/><strong>Push your writing:</strong> save it in the book folder on your desktop, then Update From Book Folder; files you drop in 05 Approved Uploads go up with Upload Approved. Revised chapters reach readers automatically — links always serve the newest version.<br/><strong>New app version for everyone:</strong> ask your assistant to build and push the update; friends get it from Check For Updates.</p><button className="guide-link" onClick={() => { void openWalkthroughWindow("release-chapter"); }}>Show Me →</button></article>}
+        <article><h2>Settings</h2><p>Updates and the share link, and for the owner: Discord keys and View as — see the whole app the way a Reader or Editor sees it, then click your name to come back.</p><button className="guide-link" onClick={() => { void openWalkthroughWindow("settings-again"); }}>Show Me →</button></article>
         <article><h2>The OK GO Button</h2><p>A small green button that floats over everything and can be dragged anywhere you like. Press it and it counts down three, two, one before "OK GO" goes through to the AI — press again during the countdown to call it off. Nothing is ever approved by accident.</p><button className="guide-link" onClick={() => { void openWalkthroughWindow("okgo-button"); }}>Show Me →</button></article>
         {canPerform(role, "manage") && <article className="owner-directions"><h2>For MaggotClaw — Human Maker</h2><p>Your prose bench. Pick a chapter or paste a passage and press Run The Audit: it scans against your own Human Maker codex — all forty-five tells, your numbering, your fixes — entirely on this computer.<br/>The mechanical tells are caught automatically. The ones no machine can judge (voice, flair, subtext, dialogue friction) are listed underneath to read aloud for.<br/><strong>Copy Audit For The Rewrite</strong> puts the findings, the Ward Directive, and the canon protections on your clipboard — paste that to Claude with the passage and say Ok Go.</p><button className="guide-link" onClick={() => { void openWalkthroughWindow("human-maker-tour"); }}>Show Me →</button></article>}
       </section>
@@ -1569,7 +1579,7 @@ export function App() {
       </button>
       <section className="mode-grid">
         <button className="mode-card" onClick={() => setScreen("library")}><img className="mode-icon image-icon" src={activeProject().icon} alt="" /><span><strong>Reader Mode</strong><small>Read or listen, save your place, and record comments.</small></span><span>→</span></button>
-        <button className="mode-card voice-mode" onClick={() => setScreen("voice-targets")}><span className="mode-icon voice-mic-mark" aria-hidden="true" /><span><strong>Voice Companion</strong><small>Talk with Claude, ChatGPT, Codex, or Antigravity IDE.</small></span><span>→</span></button>
+        {/* Voice Companion card taken off the menu 2026-10-16 (owner): it lives on as its own program, Mouthpiece. The screens behind it are still in the code, but nothing here opens them. */}
         {/* Rooms of the app, not controls: you go here and work. The order is
             his: reading and talking first, then the owner's daily work, then
             the people and settings behind it, and Tell MaggotClaw last. */}
@@ -2065,11 +2075,11 @@ export function App() {
   if (screen === "project-workspace") {
     return <main className="app-shell project-shell">
       <header className="topbar"><button className="text-button" onClick={() => setScreen("projects")}>← Back</button><span className="eyebrow">{activeProject().name}</span><button className="who-chip" onClick={() => setScreen("profile")} title="Your profile">{readerName} · {roleLabel(role)}</button></header>
-      <section className="project-heading"><div><p className="eyebrow">The Long Rot</p><h1>Project Workspace</h1><p>The shared copy stays the source. The AI works from safe copies on this computer.</p></div></section>
+      <section className="project-heading"><div><p className="eyebrow">The Long Rot</p><h1>Project Workspace</h1>{activeProject().localFolder ? <p>Your book folder on the desktop is the source. The program and the AI work from safe copies on this computer.</p> : <p>The shared copy stays the source. The AI works from safe copies on this computer.</p>}</div></section>
       <section className="workspace-card">
         <div><span>Local workspace</span><strong>{workspace?.initialized ? "Ready" : "Not prepared yet"}</strong><small>{workspace?.workspacePath || "The standard MaggotClaw Games Projects folder will be used."}</small></div>
-        <div><span>Files downloaded</span><strong>{workspace?.downloadedFiles || 0}</strong><small>{workspace?.pendingBinaryFiles || 0} Word, PDF, image, or other binary files left on Dropbox: pictures and other kinds the app cannot open.<br/>Last completed file save: {formatWorkspaceTime(workspace?.lastDownloadAt || null)}{syncMessage ? <><br/>{syncMessage}</> : null}<br/><button className="text-button inline" onClick={() => openFilesFrom("project-workspace")} disabled={!workspace?.downloadedFiles}>View The File List →</button></small></div>
-        <div><span>Uploads</span><strong>{canPerform(role, "manage") ? "Owner Only" : "Locked"}</strong><small>{canPerform(role, "manage") ? "Upload Approved sends everything in 05 Approved Uploads to the shared copy." : "Uploads run from the owner\u2019s account."}</small></div>
+        <div><span>Files downloaded</span><strong>{workspace?.downloadedFiles || 0}</strong><small>{activeProject().localFolder ? "Copied in from your book folder; the character pictures are kept beside them." : `${workspace?.pendingBinaryFiles || 0} Word, PDF, image, or other binary files left on Dropbox: pictures and other kinds the app cannot open.`}<br/>Last completed file save: {formatWorkspaceTime(workspace?.lastDownloadAt || null)}{syncMessage ? <><br/>{syncMessage}</> : null}<br/><button className="text-button inline" onClick={() => openFilesFrom("project-workspace")} disabled={!workspace?.downloadedFiles}>View The File List →</button></small></div>
+        <div><span>Uploads</span><strong>{canPerform(role, "manage") ? "Owner Only" : "Locked"}</strong><small>{activeProject().localFolder ? "Nothing is uploaded: you write in the book folder on your desktop, then press Update From Book Folder." : canPerform(role, "manage") ? "Upload Approved sends everything in 05 Approved Uploads to the shared copy." : "Uploads run from the owner\u2019s account."}</small></div>
       </section>
       {workspaceProgress && <section className="download-progress"><strong>{workspaceProgress.stage}</strong><p>{workspaceProgress.completed} of {workspaceProgress.total || "?"} text files saved · {workspaceProgress.skipped} other files recorded</p></section>}
       {/* One shape for all of them. Three had the green treatment and three
@@ -2078,9 +2088,9 @@ export function App() {
       <section className="workspace-actions">
         <button onClick={() => setScreen("project-explorer")} disabled={!workspace?.downloadedFiles}><span className="act-mark files" aria-hidden="true" />Explore Files</button>
         {!workspace?.initialized && <button onClick={prepareWorkspace} disabled={workspaceBusy}><span className="act-mark prepare" aria-hidden="true" />Prepare Local Folders</button>}
-        {canPerform(role, "download") && <button onClick={downloadWorkspace} disabled={workspaceBusy}><span className="act-mark down" aria-hidden="true" />{workspaceBusy ? "Working…" : "Download Or Update"}</button>}
+        {canPerform(role, "download") && <button onClick={downloadWorkspace} disabled={workspaceBusy}><span className="act-mark down" aria-hidden="true" />{workspaceBusy ? "Working…" : activeProject().localFolder ? "Update From Book Folder" : "Download Or Update"}</button>}
         {canPerform(role, "review") && <button onClick={() => setScreen("project-review")} disabled={workspaceBusy}><span className="act-mark review" aria-hidden="true" />Review Changes</button>}
-        {canPerform(role, "manage")
+        {activeProject().localFolder ? null : canPerform(role, "manage")
           ? <button onClick={() => { if (window.confirm("Upload everything in 05 Approved Uploads? This changes the real project files everyone sees.")) void uploadApproved(); }} disabled={workspaceBusy}><span className="act-mark up" aria-hidden="true" />Upload Approved</button>
           : canPerform(role, "upload") && <button title="Uploads run from the owner's account for now." disabled><span className="act-mark up" aria-hidden="true" />Upload Approved</button>}
         <button onClick={() => void openWorkspace()} disabled={!workspace?.initialized || workspaceBusy}><span className="act-mark folder" aria-hidden="true" />Open Local Folder</button>

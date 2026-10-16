@@ -515,6 +515,7 @@ pub fn run() {
             project_workspace::read_approved_upload,
             project_workspace::archive_approved_upload,
             project_workspace::retire_project_file,
+            project_workspace::sync_local_book,
             project_workspace::set_active_project,
             project_workspace::export_settings,
             project_workspace::import_settings,

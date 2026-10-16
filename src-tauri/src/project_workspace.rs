@@ -245,7 +245,12 @@ fn safe_relative_path(dropbox_path: &str) -> Result<PathBuf, String> {
     let normalized = dropbox_path.replace('\\', "/");
     let prefix = format!("{}/", dropbox_root());
     let owned;
-    let relative = match normalized.strip_prefix(prefix.as_str()) {
+    // "local:<path>" is a file brought in from the book folder on this
+    // computer (sync_local_book); the path after it is already relative.
+    let relative = match normalized
+        .strip_prefix("local:")
+        .or_else(|| normalized.strip_prefix(prefix.as_str()))
+    {
         Some(inside) => inside,
         None => {
             let shared = shared_relative_path(&normalized)
@@ -541,6 +546,225 @@ pub fn retire_project_file(dropbox_path: String) -> Result<(), String> {
         .files
         .retain(|item| item.dropbox_path != dropbox_path);
     save_manifest(&root, &manifest)
+}
+
+// ---- The book folder on this computer -------------------------------------
+// Dropbox has been empty since 2026-08-26, so the master copy of the book is a
+// folder on the desktop. "Update From Book Folder" copies everything new or
+// changed from it into the workspace, the same way a Dropbox download would:
+// originals into "01 Originals" (the old copy kept in "07 Backups" first), a
+// readable copy into "03 AI Context", one inventory line each, recorded as
+// "local:<path>". The book folder itself is only ever read.
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalBookSync {
+    folder: String,
+    added: usize,
+    updated: usize,
+    unchanged: usize,
+    removed: usize,
+    left_out: Vec<String>,
+    /// "local:" paths of Word documents whose AI copy the front end writes.
+    word_documents: Vec<String>,
+}
+
+const LOCAL_BOOK_TEXT: [&str; 3] = ["txt", "md", "json"];
+const LOCAL_BOOK_DOCUMENTS: [&str; 2] = ["docx", "pdf"];
+const LOCAL_BOOK_IMAGES: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
+
+fn book_folder_path(folder: &str) -> Result<PathBuf, String> {
+    let given = PathBuf::from(folder.trim());
+    if given.as_os_str().is_empty() {
+        return Err("No book folder is set.".to_string());
+    }
+    if given.is_absolute() {
+        return Ok(given);
+    }
+    let profile = env::var_os("USERPROFILE")
+        .map(PathBuf::from)
+        .ok_or_else(|| "Windows could not locate your user folder.".to_string())?;
+    Ok(profile.join(given))
+}
+
+fn collect_book_files(base: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
+        // Hidden tool folders (.mcg, .kilo, .vscode) and Windows' folder
+        // settings are not part of the book.
+        if name.starts_with('.') || name.eq_ignore_ascii_case("desktop.ini") {
+            continue;
+        }
+        if path.is_dir() {
+            collect_book_files(base, &path, out);
+        } else if let Ok(rel) = path.strip_prefix(base) {
+            out.push((rel.to_string_lossy().replace('\\', "/"), path.clone()));
+        }
+    }
+}
+
+/// A Reader Copy saved before any prose exists holds only its title block
+/// ("THE LONG ROT / Chapter 05 - The Lead-In / Version 1.1"). Bringing it in
+/// would make it the chapter's newest Reader Copy and hide the real text, so
+/// it is left out and listed.
+pub fn is_title_only_placeholder(text: &str) -> bool {
+    let lines: Vec<&str> = text
+        .lines()
+        .map(|line| line.trim())
+        .filter(|line| !line.is_empty() && !line.chars().all(|c| matches!(c, '═' | '=' | '_' | '-' | '—')))
+        .collect();
+    if lines.is_empty() || lines.len() > 5 {
+        return lines.is_empty();
+    }
+    lines.iter().all(|line| {
+        let upper = line.to_uppercase();
+        let chars: Vec<char> = line.chars().collect();
+        let file_title = chars.len() > 4
+            && chars[0] == 'C'
+            && chars[1].is_ascii_digit()
+            && chars[2].is_ascii_digit()
+            && chars[3] == '-';
+        upper == "THE LONG ROT" || upper.starts_with("CHAPTER ") || upper.starts_with("VERSION ") || file_title
+    })
+}
+
+#[tauri::command]
+pub fn sync_local_book(folder: String) -> Result<LocalBookSync, String> {
+    let book = book_folder_path(&folder)?;
+    if !book.is_dir() {
+        return Err(format!("The book folder was not found: {}", book.display()));
+    }
+    let root = initialize()?;
+    let mut manifest = load_manifest(&root)?;
+    let mut files = Vec::new();
+    collect_book_files(&book, &book, &mut files);
+    files.sort();
+
+    let mut report = LocalBookSync {
+        folder: book.display().to_string(),
+        added: 0,
+        updated: 0,
+        unchanged: 0,
+        removed: 0,
+        left_out: Vec::new(),
+        word_documents: Vec::new(),
+    };
+    let mut seen = std::collections::HashSet::new();
+    let stamp = timestamp();
+
+    for (rel, path) in files {
+        let extension = Path::new(&rel)
+            .extension()
+            .and_then(|value| value.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let is_text = LOCAL_BOOK_TEXT.contains(&extension.as_str());
+        let is_document = LOCAL_BOOK_DOCUMENTS.contains(&extension.as_str());
+        let is_image = LOCAL_BOOK_IMAGES.contains(&extension.as_str());
+        if !(is_text || is_document || is_image) {
+            continue;
+        }
+        let bytes = fs::read(&path).map_err(|_| format!("{rel} could not be read from the book folder."))?;
+        if bytes.is_empty() {
+            report.left_out.push(format!("{rel} (empty)"));
+            continue;
+        }
+        if extension == "txt" && bytes.len() < 1024 && is_title_only_placeholder(&String::from_utf8_lossy(&bytes)) {
+            report.left_out.push(format!("{rel} (title only, no text yet)"));
+            continue;
+        }
+        let key = format!("local:{rel}");
+        let relative = safe_relative_path(&key)?;
+        seen.insert(key.clone());
+        let mut hasher = Sha256::new();
+        hasher.update(&bytes);
+        let content_hash = format!("{:x}", hasher.finalize());
+        let original = root.join("01 Originals").join(&relative);
+        let existing = manifest.files.iter().find(|item| item.dropbox_path == key).cloned();
+        if let Some(item) = &existing {
+            if item.content_hash == content_hash && original.exists() {
+                report.unchanged += 1;
+                continue;
+            }
+        }
+        if original.exists() {
+            let old = fs::read(&original)
+                .map_err(|_| "The existing local original could not be backed up.".to_string())?;
+            let mut old_hasher = Sha256::new();
+            old_hasher.update(&old);
+            if format!("{:x}", old_hasher.finalize()) != content_hash {
+                let backup = root.join("07 Backups").join(&stamp).join("01 Originals").join(&relative);
+                write_copy(&backup, &old)?;
+            }
+        }
+        write_copy(&original, &bytes)?;
+        if extension == "txt" || extension == "md" {
+            let heading = relative.file_stem().and_then(|value| value.to_str()).unwrap_or("Project file");
+            let ai_copy = root.join("03 AI Context").join(PathBuf::from(format!("{}.md", relative.display())));
+            let ai_content = format!(
+                "# {heading}\n\n<!-- Source: {key} | Hash: {content_hash} -->\n\n{}",
+                String::from_utf8_lossy(&bytes)
+            );
+            write_copy(&ai_copy, ai_content.as_bytes())?;
+        }
+        if extension == "docx" {
+            report.word_documents.push(key.clone());
+        }
+        let record = WorkspaceFile {
+            dropbox_path: key.clone(),
+            local_relative_path: relative.display().to_string(),
+            revision_id: Some(format!("local-{stamp}")),
+            content_hash,
+            downloaded_at: stamp.clone(),
+            byte_count: bytes.len(),
+            // Pictures are kept with the book but are not chapters or codex
+            // files, so the shelf, search and explorer leave them alone.
+            status: if is_image { "image".to_string() } else { "downloaded".to_string() },
+        };
+        manifest.files.retain(|item| item.dropbox_path != key);
+        manifest.files.push(record);
+        if existing.is_some() {
+            report.updated += 1;
+        } else {
+            report.added += 1;
+        }
+    }
+
+    let gone: Vec<String> = manifest
+        .files
+        .iter()
+        .filter(|item| item.dropbox_path.starts_with("local:") && !seen.contains(&item.dropbox_path))
+        .map(|item| item.dropbox_path.clone())
+        .collect();
+    manifest.files.sort_by(|left, right| left.dropbox_path.cmp(&right.dropbox_path));
+    manifest.last_download_at = Some(stamp);
+    manifest.upload_enabled = false;
+    save_manifest(&root, &manifest)?;
+    // Files no longer in the book folder: tucked into Backups/Removed, never deleted.
+    for path in gone {
+        retire_project_file(path)?;
+        report.removed += 1;
+    }
+    Ok(report)
+}
+
+#[cfg(test)]
+mod local_book_tests {
+    use super::is_title_only_placeholder;
+
+    #[test]
+    fn title_block_is_a_placeholder() {
+        let text = "\n═════\nTHE LONG ROT\n\nChapter 05 - The Lead-In\nVersion 1.1\n═════\n";
+        assert!(is_title_only_placeholder(text));
+    }
+
+    #[test]
+    fn prose_is_not_a_placeholder() {
+        let text = "THE LONG ROT\nChapter 01\n\nBlack water keeps nothing.";
+        assert!(!is_title_only_placeholder(text));
+    }
 }
 
 /// A dictated idea, dated and dropped into 02 Working Files/Ideas — explicitly
