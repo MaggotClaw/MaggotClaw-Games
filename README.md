@@ -27,6 +27,23 @@ signed-in desktop sessions. Vosk handles local speech recognition and Piper
 handles local neural reading. The older API experiment remains legacy code and
 must not become the default path.
 
+## AI door (MCP)
+
+`door/` is Instar's door for AIs: a local, read-only MCP server over stdio,
+no dependencies, nothing leaves the PC. Tools: `status`, `list_chapters`,
+`read_chapter`. It reads the project workspace the program downloads
+(`Documents\MaggotClaw Games\<project>`).
+
+Add to any MCP client's config:
+
+```json
+"instar": { "command": "node", "args": ["--no-warnings", "<this folder>\\door\\server.ts"] }
+```
+
+Command-line twin: `npm run door -- --json status`, `... chapters`,
+`... read 1 [reader|draft|blueprint|segment] [segment]`.
+Plan and rules: `D:\BLUEPRINTS\instar Blueprint.md` section 5.3.
+
 ## Build and verification
 
 ```powershell

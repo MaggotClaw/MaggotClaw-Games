@@ -10,7 +10,8 @@
     "desktop:dev": "npm run build:dictation && tauri dev",
     "desktop:build": "tauri build",
     "test": "vitest run",
-    "check": "tsc -b"
+    "check": "tsc -b",
+    "door": "node --no-warnings door/server.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
