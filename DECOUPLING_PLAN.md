@@ -28,4 +28,4 @@ We will move shared logic from `src/` to `shared/`.
 - **Performance:** Ensure IPC overhead for "Talk" events does not introduce latency.
 
 ---
-**Status:** Planning complete. Ready to begin extraction to `shared/`.
+**Status:** SUPERSEDED 2026-10-13. The owner chose the two-repo model instead (one program, one repo, one installer) - see `instar Blueprint.md` section 6. Kept for history; do not build from this plan.

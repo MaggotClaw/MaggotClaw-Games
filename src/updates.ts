@@ -52,8 +52,26 @@ const MANIFEST_KEY = "mcg-update-manifest-url";
 //
 // This is a read-only share link to a file naming the current version and its
 // installer. It carries nothing private.
+//
+// Moved 2026-10-16 from Dropbox (emptied 2026-08-26, so the old share link
+// answered "File Deleted") to the company's own download server, the same one
+// that serves IMAGO's installers.
 export const DEFAULT_UPDATE_MANIFEST_URL =
-  "https://www.dropbox.com/scl/fi/yu7oh90wpbksmzpiwcy1l/latest-version.json?rlkey=gfm3j5q50mxajq9ceyhx45v84&dl=1";
+  "https://downloads.maggotclawgames.com/downloads/instar/latest-version.json";
+
+// Where an update file and the installer it names may live: the author's
+// download server, or (for installs that still carry an old setting) Dropbox.
+export function isTrustedUpdateHost(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    return host === "maggotclawgames.com" || host.endsWith(".maggotclawgames.com")
+      || host === "dropbox.com" || host.endsWith(".dropbox.com") || host.endsWith(".dropboxusercontent.com");
+  } catch {
+    return false;
+  }
+}
 
 export interface UpdateManifest {
   version: string;
@@ -79,15 +97,15 @@ export function setUpdateManifestUrl(url: string): void {
   } catch { /* ignore */ }
 }
 
-// Pure: read the published file, keeping only a sane version and a Dropbox
-// installer address.
+// Pure: read the published file, keeping only a sane version and an installer
+// address on a trusted host (isTrustedUpdateHost).
 export function parseManifest(json: string): UpdateManifest | null {
   try {
     const raw = JSON.parse(json) as Partial<UpdateManifest>;
     const version = stripV(String(raw?.version ?? ""));
     const installerUrl = String(raw?.installerUrl ?? "");
     if (!/^[0-9]+(\.[0-9]+)*(-[A-Za-z0-9.]+)?$/.test(version)) return null;
-    if (!/^https:\/\/[^\s]*dropbox(usercontent)?\.com\//.test(installerUrl)) return null;
+    if (/\s/.test(installerUrl) || !isTrustedUpdateHost(installerUrl)) return null;
     return { version, installerUrl, notes: typeof raw?.notes === "string" ? raw.notes : "" };
   } catch {
     return null;

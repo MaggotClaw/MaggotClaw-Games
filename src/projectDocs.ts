@@ -26,8 +26,11 @@ export function parseDoc(doc: ProjectDocument): ParsedDoc {
   const parts = doc.localRelativePath.split(/[\\/]/);
   const fileName = parts[parts.length - 1];
   const folder = parts.length > 1 ? parts[0] : "Main folder";
-  const versionMatch = fileName.match(/v(\d+(?:\.\d+)*)\.(?:txt|docx|pdf)$/i);
-  const version = versionMatch ? versionMatch[1] : null;
+  // Versions are written "v1.48" or, on files saved by tools that turn dots
+  // into underscores, "v1_48" (the Codex and Chapter 01 since 2026-08). Both
+  // mean the same version and are compared as dots.
+  const versionMatch = fileName.match(/v(\d+(?:[._]\d+)*)\.(?:txt|docx|pdf)$/i);
+  const version = versionMatch ? versionMatch[1].replace(/_/g, ".") : null;
 
   // Two naming conventions live here at once, and both must parse.
   //
@@ -47,7 +50,7 @@ export function parseDoc(doc: ProjectDocument): ParsedDoc {
   // Order matters in the labels: "Chapter Draft" and "Draft Segment" both
   // contain "Draft", so the longer names have to be tried first.
   const chap = fileName.match(
-    /^C(\d+)-(A|B|D|R|P\d+)\s+(?:Chapter\s+\d+\s+)?(Blueprint|Development|Chapter Draft|Draft Segment|Reader Copy|Draft)(?:\s*-\s*(.+?))?\s*v[\d.]+\.(?:txt|docx|pdf)$/i
+    /^C(\d+)-(A|B|D|R|P\d+)\s+(?:Chapter\s+\d+\s+)?(Blueprint|Development|Chapter Draft|Draft Segment|Reader Copy|Draft)(?:\s*-\s*(.+?))?\s*v[\d._]+\.(?:txt|docx|pdf)$/i
   );
   if (chap) {
     const letter = chap[2].toUpperCase();
@@ -70,12 +73,12 @@ export function parseDoc(doc: ProjectDocument): ParsedDoc {
     return { doc, fileName, folder, chapter: null, typeCode: "master", typeLabel: "Master Codex", title: "Master Codex", version, draftPart: null };
   }
 
-  const codex = fileName.match(/^(\d+)\s+Codex,\s*(.+?)\s*v[\d.]+\.(?:txt|docx)$/i);
+  const codex = fileName.match(/^(\d+)\s+Codex,\s*(.+?)\s*v[\d._]+\.(?:txt|docx)$/i);
   if (codex) {
     return { doc, fileName, folder, chapter: null, typeCode: "codex", typeLabel: "Codex", title: codex[2].trim(), version, draftPart: null };
   }
 
-  const title = fileName.replace(/\.(txt|docx)$/i, "").replace(/\s*v[\d.]+$/i, "").replace(/^\(|\)$/g, "").trim();
+  const title = fileName.replace(/\.(txt|docx)$/i, "").replace(/\s*v[\d._]+$/i, "").replace(/^\(|\)$/g, "").trim();
   return { doc, fileName, folder, chapter: null, typeCode: "other", typeLabel: "Other", title, version, draftPart: null };
 }
 

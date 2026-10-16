@@ -331,26 +331,28 @@ pub async fn dropbox_shared_link(creds: DropboxCreds, path: String) -> Result<St
         .ok_or_else(|| "Dropbox could not provide a shared link for that file.".to_string())
 }
 
-/// Fetches text from a Dropbox shared link. Restricted to Dropbox's own
-/// domains so this can never be pointed anywhere else.
+/// Fetches text from a Dropbox shared link or from the company's own servers
+/// (maggotclawgames.com, which has hosted the update file since 2026-10-16).
+/// Restricted to those domains so this can never be pointed anywhere else.
 #[tauri::command]
 pub async fn fetch_dropbox_link_text(url: String) -> Result<String, String> {
     let parsed = url::Url::parse(&url).map_err(|_| "That link is not a valid address.".to_string())?;
-    let host_ok = parsed
-        .host_str()
-        .map(|host| host == "dropbox.com" || host.ends_with(".dropbox.com") || host.ends_with(".dropboxusercontent.com"))
-        .unwrap_or(false);
-    if parsed.scheme() != "https" || !host_ok {
-        return Err("Only Dropbox links can be opened here.".to_string());
+    let host = parsed.host_str().unwrap_or("").to_ascii_lowercase();
+    let is_dropbox = host == "dropbox.com" || host.ends_with(".dropbox.com") || host.ends_with(".dropboxusercontent.com");
+    let is_company = host == "maggotclawgames.com" || host.ends_with(".maggotclawgames.com");
+    if parsed.scheme() != "https" || !(is_dropbox || is_company) {
+        return Err("Only Dropbox or maggotclawgames.com links can be opened here.".to_string());
     }
-    // dl=1 asks for the raw file rather than Dropbox's preview page.
     let mut direct = parsed.clone();
-    let pairs: Vec<(String, String)> = parsed
-        .query_pairs()
-        .filter(|(key, _)| key != "dl")
-        .map(|(key, value)| (key.to_string(), value.to_string()))
-        .collect();
-    direct.query_pairs_mut().clear().extend_pairs(pairs).append_pair("dl", "1");
+    if is_dropbox {
+        // dl=1 asks for the raw file rather than Dropbox's preview page.
+        let pairs: Vec<(String, String)> = parsed
+            .query_pairs()
+            .filter(|(key, _)| key != "dl")
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect();
+        direct.query_pairs_mut().clear().extend_pairs(pairs).append_pair("dl", "1");
+    }
     let response = reqwest::Client::new()
         .get(direct)
         .timeout(Duration::from_secs(60))

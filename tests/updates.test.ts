@@ -56,10 +56,22 @@ describe("where updates are looked for", () => {
   });
 
   it("ships the author's own update file as the default", () => {
-    expect(DEFAULT_UPDATE_MANIFEST_URL).toMatch(/^https:\/\/[^\s]*dropbox\.com\//);
-    expect(DEFAULT_UPDATE_MANIFEST_URL).toContain("latest-version.json");
-    // dl=1 is what makes Dropbox hand back the file instead of a web page.
-    expect(DEFAULT_UPDATE_MANIFEST_URL).toContain("dl=1");
+    // Dropbox was emptied 2026-08-26; since 2026-10-16 the file lives on the
+    // company's download server.
+    expect(DEFAULT_UPDATE_MANIFEST_URL).toBe("https://downloads.maggotclawgames.com/downloads/instar/latest-version.json");
+  });
+
+  it("accepts an installer on the company's download server", () => {
+    const manifest = parseManifest(JSON.stringify({
+      version: "1.28.1-beta",
+      installerUrl: "https://downloads.maggotclawgames.com/downloads/instar/MaggotClaw-Games_1.28.1-beta_x64-setup.exe"
+    }));
+    expect(manifest).toMatchObject({ version: "1.28.1-beta" });
+  });
+
+  it("refuses look-alike hosts and plain http", () => {
+    expect(parseManifest(JSON.stringify({ version: "9.9.9", installerUrl: "https://maggotclawgames.com.evil.io/x.exe" }))).toBeNull();
+    expect(parseManifest(JSON.stringify({ version: "9.9.9", installerUrl: "http://downloads.maggotclawgames.com/x.exe" }))).toBeNull();
   });
 
   it("accepts the installer address that file points to", () => {
