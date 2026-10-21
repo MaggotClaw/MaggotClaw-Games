@@ -79,6 +79,26 @@ if (args[0] === "adm") {
         return `owner added: ${p.id} ${name}`;
       });
       process.stdout.write(out + "\n");
+    } else if (command === "remove") {
+      // Take someone off the list (same as the People page's Remove). --purge also deletes the record itself and
+      // the invitation it came from (for throwaway TEST-DELETE-ME people after a live check).
+      const id = flag(rest, "id") || "";
+      const purge = rest.includes("--purge");
+      const out = app.instar.mutate((s) => {
+        const p = s.people.find((x) => x.id === id);
+        if (!p) throw new Error(`no person ${id}`);
+        if (purge && !/^TEST-DELETE-ME/i.test(p.name)) throw new Error("--purge is only for TEST-DELETE-ME people");
+        s.sessions = s.sessions.filter((x) => x.personId !== p.id);
+        s.locks = s.locks.filter((l) => l.holderId !== p.id);
+        if (purge) {
+          s.people = s.people.filter((x) => x.id !== p.id);
+          s.invites = s.invites.filter((i) => i.usedBy !== p.id);
+          s.comments = s.comments.filter((c) => c.byId !== p.id);
+        } else p.removed = true;
+        app.instar.log(s, null, purge ? "purged test person" : "removed", `${p.name} (command line)`);
+        return `${purge ? "purged" : "removed"}: ${p.id} ${p.name}`;
+      });
+      process.stdout.write(out + "\n");
     } else if (command === "token") {
       const r = app.createToken("command line", flag(rest, "name"), flag(rest, "kind") || "ai");
       process.stdout.write(`${r.kind} token "${r.name}" - shown once, keep it like a password:\n${r.token}\n`);
@@ -88,7 +108,7 @@ if (args[0] === "adm") {
       for (const t of s.tokens.filter((x) => !x.revoked)) process.stdout.write(`token ${t.id}  ${t.kind.padEnd(4)}  ${t.name}\n`);
       process.stdout.write(`${s.invites.filter((i) => !i.usedBy && i.expiresAt > Date.now()).length} open invitation(s); last sync ${s.lastSyncAt ? new Date(s.lastSyncAt).toISOString() : "never"}\n`);
     } else {
-      process.stdout.write("usage: adm invite --name <name> --role owner|editor|reader [--days 7] | adm token --name <name> --kind ai|sync | adm people\n");
+      process.stdout.write("usage: adm invite --name <name> --role owner|editor|reader [--days 7] | adm owner --sub <sub> --name <name> | adm remove --id <id> [--purge] | adm token --name <name> --kind ai|sync | adm people\n");
       process.exitCode = 2;
     }
   } catch (err) {
