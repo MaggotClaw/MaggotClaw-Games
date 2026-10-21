@@ -44,6 +44,32 @@ Command-line twin: `npm run door -- --json status`, `... chapters`,
 `... read 1 [reader|draft|blueprint|segment] [segment]`.
 Plan and rules: `D:\BLUEPRINTS\instar Blueprint.md` section 5.3.
 
+## Web Instar (`web/`)
+
+The book online, for invited people: read every chapter, have it read aloud
+(the browser's own voices), comment on a sentence, check a chapter out and
+propose changes (the author approves; nothing ever replaces the book
+directly), the Codex and canon names for editors, and the AI door over
+HTTPS (`/mcp`, MCP JSON-RPC, `Authorization: Bearer <ai token>`).
+Sign-in is "Sign in with MaggotClaw" plus an invitation link from the author.
+
+- `npm run web` - build, then serve on `http://127.0.0.1:8102` (MaggotClaw
+  sign-in off on a PC; an invitation link signs you in). Data in
+  `%USERPROFILE%\.instar-web`. `INSTAR_BOOK=<workspace>` reads a workspace
+  folder directly, read-only.
+- `npm run web -- adm invite --name <name> --role owner|editor|reader`,
+  `adm token --name <name> --kind ai|sync`, `adm people`.
+- `npm run web:sync` - send the chapter and Codex text up, read straight
+  from the desktop book folder `Desktop\The Long Rot` (Word files as their
+  text; `--workspace` reads the program's own copy instead; never People,
+  Readers, Collaborators or Old Manuscripts) and pull proposed changes into the workspace's
+  `04 Proposed Changes\web\`. Token in `%USERPROFILE%\.instar\sync-token`.
+- `npm run web:build` - `web/dist/server.mjs` (one file, runs on the VPS's
+  Node 18, no npm there) + `web/dist/public/`. Deploy: `web/ops/` (unit,
+  Caddy block, `box_setup.sh`, `deploy.ps1`, `caddy_add.sh`).
+
+Plan, rules and the deploy steps: `D:\BLUEPRINTS\instar Blueprint.md` section 5.4.
+
 ## Build and verification
 
 ```powershell

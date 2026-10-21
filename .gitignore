@@ -24,3 +24,4 @@ src-tauri/resources/libwinpthread-1.dll
 src-tauri/resources/piper/
 src-tauri/resources/vosk-model/
 src-tauri/vendor/
+web/dist/

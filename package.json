@@ -11,7 +11,10 @@
     "desktop:build": "tauri build",
     "test": "vitest run",
     "check": "tsc -b",
-    "door": "node --no-warnings door/server.ts"
+    "door": "node --no-warnings door/server.ts",
+    "web": "node web/build.mjs && node --no-warnings web/main.ts",
+    "web:build": "node web/build.mjs",
+    "web:sync": "node --no-warnings web/sync-up.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",

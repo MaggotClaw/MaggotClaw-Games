@@ -3,6 +3,7 @@
   "references": [
     { "path": "./tsconfig.app.json" },
     { "path": "./tsconfig.node.json" },
-    { "path": "./tsconfig.door.json" }
+    { "path": "./tsconfig.door.json" },
+    { "path": "./tsconfig.web.json" }
   ]
 }

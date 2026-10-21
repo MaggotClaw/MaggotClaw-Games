@@ -1,0 +1,55 @@
+[Unit]
+Description=Web Instar (the book, online) - instar.maggotclawgames.com
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/node /opt/instar-web/server.mjs
+Restart=on-failure
+RestartSec=3
+
+# Non-secret settings. MCG_SITE_SECRET (the hub's shared secret for client "instar")
+# lives ONLY in /etc/instar/instar.env (0600 root), read by systemd at start.
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=8102
+Environment=INSTAR_DATA=/var/lib/instar
+Environment=INSTAR_PUBLIC_URL=https://instar.maggotclawgames.com
+Environment="INSTAR_PROJECT=The Long Rot"
+Environment=MCG_HUB_PUBLIC=https://account.maggotclawgames.com
+Environment=MCG_HUB_BACK=http://127.0.0.1:8097
+EnvironmentFile=-/etc/instar/instar.env
+
+# Own system user, code read-only in /opt/instar-web, data in /var/lib/instar only
+# (private - NOT under /srv/site, which is public). Same sandbox as Tether.
+User=instar
+Group=instar
+WorkingDirectory=/var/lib/instar
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/instar
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+# A small text service on a 1 vCPU / 3.8 GiB box shared with IMAGO, Tether and JobTalk.
+MemoryMax=256M
+CPUWeight=50
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

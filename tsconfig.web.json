@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "composite": true,
+    "target": "ES2022",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "web/*.ts",
+    "web/client",
+    "src/projectDocs.ts",
+    "src/segmenter.ts",
+    "src/storyBrain.ts",
+    "src/types.ts",
+    "door/core.ts"
+  ]
+}
