@@ -94,21 +94,37 @@ if (args[0] === "adm") {
           s.people = s.people.filter((x) => x.id !== p.id);
           s.invites = s.invites.filter((i) => i.usedBy !== p.id);
           s.comments = s.comments.filter((c) => c.byId !== p.id);
+          if (p.sub) { s.requests = s.requests.filter((r) => r.sub !== p.sub); s.applicants = s.applicants.filter((a) => a.sub !== p.sub); }
         } else p.removed = true;
         app.instar.log(s, null, purge ? "purged test person" : "removed", `${p.name} (command line)`);
         return `${purge ? "purged" : "removed"}: ${p.id} ${p.name}`;
       });
       process.stdout.write(out + "\n");
     } else if (command === "token") {
-      const r = app.createToken("command line", flag(rest, "name"), flag(rest, "kind") || "ai");
-      process.stdout.write(`${r.kind} token "${r.name}" - shown once, keep it like a password:\n${r.token}\n`);
+      const r = app.createToken("command line", flag(rest, "name"), flag(rest, "kind") || "ai", rest.includes("--may-handle-access-requests"));
+      process.stdout.write(`${r.kind} token "${r.name}"${r.requests ? " (may handle access requests)" : ""} - shown once, keep it like a password:\n${r.token}\n`);
+    } else if (command === "requests") {
+      // list access requests; --purge-test drops TEST-DELETE-ME requests (after a live check)
+      const purge = rest.includes("--purge-test");
+      const out = app.instar.mutate((s) => {
+        if (purge) {
+          const before = s.requests.length;
+          const gone = new Set(s.requests.filter((r) => /^TEST-DELETE-ME/i.test(r.name)).map((r) => r.sub));
+          s.requests = s.requests.filter((r) => !/^TEST-DELETE-ME/i.test(r.name));
+          s.applicants = s.applicants.filter((a) => !gone.has(a.sub));
+          if (before !== s.requests.length) app.instar.log(s, null, "purged test requests", `${before - s.requests.length} (command line)`);
+        }
+        return s.requests.map((r) => `${r.id}  ${r.status.padEnd(11)} ${r.role.padEnd(6)} ${r.name}`).join("\n");
+      });
+      process.stdout.write((out || "no access requests") + "\n");
     } else if (command === "people") {
       const s = app.store.load();
       for (const p of s.people.filter((x) => !x.removed)) process.stdout.write(`${p.id}  ${p.role.padEnd(6)}  ${p.name}${p.sub ? "  (MaggotClaw)" : ""}\n`);
-      for (const t of s.tokens.filter((x) => !x.revoked)) process.stdout.write(`token ${t.id}  ${t.kind.padEnd(4)}  ${t.name}\n`);
+      for (const t of s.tokens.filter((x) => !x.revoked)) process.stdout.write(`token ${t.id}  ${t.kind.padEnd(4)}  ${t.name}${t.requests ? "  (may handle access requests)" : ""}\n`);
+      process.stdout.write(`${s.requests.filter((r) => r.status === "waiting").length} access request(s) waiting\n`);
       process.stdout.write(`${s.invites.filter((i) => !i.usedBy && i.expiresAt > Date.now()).length} open invitation(s); last sync ${s.lastSyncAt ? new Date(s.lastSyncAt).toISOString() : "never"}\n`);
     } else {
-      process.stdout.write("usage: adm invite --name <name> --role owner|editor|reader [--days 7] | adm owner --sub <sub> --name <name> | adm remove --id <id> [--purge] | adm token --name <name> --kind ai|sync | adm people\n");
+      process.stdout.write("usage: adm invite --name <name> --role owner|editor|reader [--days 7] | adm owner --sub <sub> --name <name> | adm remove --id <id> [--purge] | adm token --name <name> --kind ai|sync [--may-handle-access-requests] | adm requests [--purge-test] | adm people\n");
       process.exitCode = 2;
     }
   } catch (err) {

@@ -58,6 +58,9 @@ export function createWebServer(opts: WebOptions) {
   const publicUrl = opts.publicUrl.replace(/\/$/, "");
   const SID = secure ? "__Host-instar_sid" : "instar_sid";
   const PRE = secure ? "__Host-instar_mcg" : "instar_mcg";
+  // a signed-in MaggotClaw account that is not on the list (may only ask to be let in), 2026-10-22
+  const APP = secure ? "__Host-instar_req" : "instar_req";
+  const APPLICANT_HOURS = 24;
   const log = opts.log ?? ((line: string) => process.stderr.write(line + "\n"));
   const mcg = createMcg({ site: "instar", redirect: `${publicUrl}/auth/mcg/callback`, ...opts.mcg });
   const publicDir = resolve(opts.publicDir);
@@ -185,6 +188,29 @@ export function createWebServer(opts: WebOptions) {
     return cookie(SID, sid, SESSION_DAYS * 86_400);
   }
 
+  // ---- applicants: signed in with MaggotClaw, not on the list --------------------------------
+
+  function startApplicant(sub: string): string {
+    const tok = b64u(randomBytes(32));
+    instar.mutate((s) => {
+      s.applicants = s.applicants.filter((x) => x.expiresAt > Date.now() && x.sub !== sub);
+      if (s.applicants.length > 5000) s.applicants.splice(0, s.applicants.length - 5000);
+      s.applicants.push({ hash: sha256(tok), sub, createdAt: Date.now(), expiresAt: Date.now() + APPLICANT_HOURS * 3600_000 });
+    });
+    return cookie(APP, tok, APPLICANT_HOURS * 3600);
+  }
+  function applicantSub(req: IncomingMessage): string | null {
+    const tok = cookies(req)[APP];
+    if (!tok) return null;
+    const hash = sha256(tok);
+    const a = store.load().applicants.find((x) => x.hash === hash && x.expiresAt > Date.now());
+    return a ? a.sub : null;
+  }
+  function endApplicant(req: IncomingMessage) {
+    const tok = cookies(req)[APP];
+    if (tok) instar.mutate((s) => { s.applicants = s.applicants.filter((x) => x.hash !== sha256(tok)); });
+  }
+
   // ---- invitations ------------------------------------------------------------------
 
   function findInvite(s: State, code: string) {
@@ -232,17 +258,20 @@ export function createWebServer(opts: WebOptions) {
     return { link: `${publicUrl}/invite#${code}`, name: cleanName, role, days: d };
   }
 
-  function createToken(by: string, name: unknown, kind: unknown) {
+  // requests: only for kind "ai", and only when the owner ticks it (default off).
+  function createToken(by: string, name: unknown, kind: unknown, requests: unknown = false) {
     const cleanName = String(name ?? "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40);
     if (!cleanName) throw new WebError("Name the token (who will use it, e.g. Claude, The Dog Pack, MCG sync).");
     if (kind !== "ai" && kind !== "sync") throw new WebError("kind must be ai or sync.");
+    if (requests === true && kind !== "ai") throw new WebError("Only an ai token can handle access requests.");
     const secret = newSecret(kind === "ai" ? "instar_ai_" : "instar_sync_");
     const id = newId();
+    const mayRequests = requests === true;
     instar.mutate((s) => {
-      s.tokens.push({ id, name: cleanName, kind, hash: sha256(secret), createdBy: by, createdAt: Date.now(), lastUsedAt: null });
-      instar.log(s, null, "made a token", `${kind} token "${cleanName}" (by ${by})`);
+      s.tokens.push({ id, name: cleanName, kind, hash: sha256(secret), createdBy: by, createdAt: Date.now(), lastUsedAt: null, ...(mayRequests ? { requests: true } : {}) });
+      instar.log(s, null, "made a token", `${kind} token "${cleanName}"${mayRequests ? " that may handle access requests" : ""} (by ${by})`);
     });
-    return { id, name: cleanName, kind, token: secret };
+    return { id, name: cleanName, kind, requests: mayRequests, token: secret };
   }
 
   // ---- static files -------------------------------------------------------------------
@@ -291,7 +320,7 @@ export function createWebServer(opts: WebOptions) {
       if (limited(req, "token", 20)) return json(res, 429, { error: "Too many bad tokens. Wait 15 minutes." });
       const token = tokenFrom(req, "ai");
       if (!token) { strike(req, "token"); return json(res, 401, { error: "An Instar AI token is required (Authorization: Bearer ...)." }, { "www-authenticate": "Bearer" }); }
-      const actor: Actor = { id: `ai:${token.id}`, name: `AI: ${token.name}`, role: "editor", kind: "ai" };
+      const actor: Actor = { id: `ai:${token.id}`, name: `AI: ${token.name}`, role: "editor", kind: "ai", mayHandleRequests: token.requests === true };
       const raw = await readBody(req, 2_000_000);
       if (raw == null) return json(res, 413, { error: "too big" });
       let msg: unknown;
@@ -350,10 +379,11 @@ export function createWebServer(opts: WebOptions) {
         catch (err) { return redirect(res, `/?e=${encodeURIComponent((err as Error).message)}`, { "set-cookie": clear }); }
       }
       if (!person) {
-        // A MaggotClaw account that is not on the invite list: refused, counted, logged without any ID.
+        // A MaggotClaw account that is not on the list (2026-10-22): no access to the book, but it may ASK to be let
+        // in. It gets an applicant cookie that can only see and make its own request. Counted and logged (no ID).
         strike(req, "signin");
-        instar.mutate((s) => { instar.log(s, null, "refused sign-in", "a MaggotClaw account that is not invited"); });
-        return redirect(res, "/?e=not-invited", { "set-cookie": clear });
+        instar.mutate((s) => { instar.log(s, null, "refused sign-in", "a MaggotClaw account that is not on the list (offered Request access)"); });
+        return redirect(res, "/#/request", { "set-cookie": [clear, startApplicant(r.sub)] });
       }
       const signedIn = person;
       instar.mutate((s) => {
@@ -361,7 +391,7 @@ export function createWebServer(opts: WebOptions) {
         if (p) p.lastSeenAt = Date.now();
         instar.log(s, { id: signedIn.id, name: signedIn.name, role: signedIn.role, kind: "person" }, "signed in", `as ${signedIn.role}`);
       });
-      return redirect(res, r.pending?.next || "/", { "set-cookie": [clear, startSession(person.id)] });
+      return redirect(res, r.pending?.next || "/", { "set-cookie": [clear, cookie(APP, "", 0), startSession(person.id)] });
     }
 
     if (p.startsWith("/api/")) {
@@ -388,12 +418,44 @@ export function createWebServer(opts: WebOptions) {
       }
       const person = personFromSession(req);
       if (p === "/api/me") {
-        return json(res, 200, { person: person ? { id: person.id, name: person.name, role: person.role, linked: !!person.sub } : null, mcg: mcg.enabled(), project: opts.project, version: opts.version });
+        let applicant: unknown = null;
+        const extra: string[] = [];
+        if (!person) {
+          const sub = applicantSub(req);
+          if (sub) {
+            const mine = instar.myRequest(sub);
+            // approved since they asked: turn the applicant cookie into a normal session right here
+            const nowIn = mine.status === "approved" ? store.load().people.find((x) => x.sub === sub && !x.removed) : null;
+            if (nowIn) {
+              endApplicant(req);
+              extra.push(cookie(APP, "", 0), startSession(nowIn.id));
+              instar.mutate((s) => { instar.log(s, { id: nowIn.id, name: nowIn.name, role: nowIn.role, kind: "person" }, "signed in", `as ${nowIn.role} (request approved)`); });
+              return json(res, 200, { person: { id: nowIn.id, name: nowIn.name, role: nowIn.role, linked: true }, applicant: null, mcg: mcg.enabled(), project: opts.project, version: opts.version }, { "set-cookie": extra });
+            }
+            applicant = mine;
+          }
+        }
+        const waitingRequests = person?.role === "owner" ? store.load().requests.filter((x) => x.status === "waiting").length : undefined;
+        return json(res, 200, { person: person ? { id: person.id, name: person.name, role: person.role, linked: !!person.sub } : null, applicant, waitingRequests, mcg: mcg.enabled(), project: opts.project, version: opts.version });
       }
       if (p === "/api/logout" && method === "POST") {
         const sid = cookies(req)[SID];
         if (sid) instar.mutate((s) => { s.sessions = s.sessions.filter((x) => x.hash !== sha256(sid)); });
-        return json(res, 200, { ok: true }, { "set-cookie": cookie(SID, "", 0) });
+        endApplicant(req);
+        return json(res, 200, { ok: true }, { "set-cookie": [cookie(SID, "", 0), cookie(APP, "", 0)] });
+      }
+      // ---- access requests: the applicant's own (2026-10-22) ----
+      if (p === "/api/request") {
+        const sub = applicantSub(req);
+        if (!sub) return json(res, 401, { error: "Sign in with MaggotClaw first." });
+        if (method === "GET") return json(res, 200, instar.myRequest(sub));
+        if (method === "POST") {
+          if (limited(req, "request", 10)) return json(res, 429, { error: "Too many tries. Wait 15 minutes." });
+          strike(req, "request");
+          const body = await readJson(req, 10_000);
+          return json(res, 200, instar.submitRequest(sub, body));
+        }
+        return json(res, 405, { error: "GET or POST" });
       }
       if (!person) return json(res, 401, { error: "Sign in first." });
       const actor = actorOf(person);
@@ -437,7 +499,8 @@ export function createWebServer(opts: WebOptions) {
         return json(res, 200, {
           people: s.people.filter((x) => !x.removed).map((x) => ({ id: x.id, name: x.name, role: x.role, linked: !!x.sub, createdAt: x.createdAt, lastSeenAt: x.lastSeenAt })),
           invites: s.invites.filter((i) => !i.usedBy && i.expiresAt > Date.now()).map((i) => ({ id: i.codeHash.slice(0, 12), name: i.name, role: i.role, expiresAt: i.expiresAt })),
-          tokens: s.tokens.filter((t) => !t.revoked).map((t) => ({ id: t.id, name: t.name, kind: t.kind, createdAt: t.createdAt, lastUsedAt: t.lastUsedAt }))
+          tokens: s.tokens.filter((t) => !t.revoked).map((t) => ({ id: t.id, name: t.name, kind: t.kind, requests: t.requests === true, createdAt: t.createdAt, lastUsedAt: t.lastUsedAt })),
+          waitingRequests: s.requests.filter((r) => r.status === "waiting").length
         });
       }
       if ((m = p.match(/^\/api\/people\/([A-Za-z0-9_-]+)$/)) && method === "POST") {
@@ -477,7 +540,14 @@ export function createWebServer(opts: WebOptions) {
       if (p === "/api/tokens" && method === "POST") {
         owner();
         const body = await readJson(req);
-        return json(res, 200, createToken(person.name, body.name, body.kind));
+        return json(res, 200, createToken(person.name, body.name, body.kind, body.requests === true));
+      }
+      // ---- access requests: the author's side (2026-10-22) ----
+      if (p === "/api/requests" && method === "GET") { owner(); return json(res, 200, instar.listRequests(actor)); }
+      if ((m = p.match(/^\/api\/requests\/([A-Za-z0-9_-]+)\/decide$/)) && method === "POST") {
+        owner();
+        const body = await readJson(req);
+        return json(res, 200, instar.decideRequest(actor, m[1], body));
       }
       if ((m = p.match(/^\/api\/tokens\/([A-Za-z0-9_-]+)\/revoke$/)) && method === "POST") {
         owner();

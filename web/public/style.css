@@ -117,3 +117,12 @@ select { max-width: 100%; text-overflow: ellipsis; }   /* voice names can be ver
   .top { padding: 10px 14px; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+
+/* access requests (2026-10-22) */
+.chip.badge { border-color: var(--mag); color: var(--bg); background: var(--mag); margin-left: 6px; padding: 0 6px; font-weight: 700; }
+.card label { display: block; margin: 10px 0 4px; color: var(--muted); text-transform: uppercase; font-size: .78rem; letter-spacing: .04em; }
+.card label > input, .card label > select, .card label > textarea { display: block; width: 100%; margin-top: 4px; text-transform: none; font-size: 1rem; color: var(--fg); }
+.card label.check { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
+.card label.check > input { width: auto; display: inline-block; margin: 0; }
+.card.request { border-color: var(--mag); }
+.card.request .note { white-space: pre-wrap; border-left: 2px solid var(--line); padding-left: 10px; }

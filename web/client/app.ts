@@ -9,7 +9,9 @@ import { segmentDocument, unwrapHardLines } from "../../src/segmenter.ts";
 import type { Segment } from "../../src/types.ts";
 
 type Role = "owner" | "editor" | "reader";
-interface Me { person: { id: string; name: string; role: Role; linked: boolean } | null; mcg: boolean; project: string; version: string }
+interface Applicant { status: "none" | "waiting" | "turned_down" | "approved"; role?: string; name?: string; note?: string; at?: number; reason?: string | null }
+interface Me { person: { id: string; name: string; role: Role; linked: boolean } | null; applicant?: Applicant | null; waitingRequests?: number; mcg: boolean; project: string; version: string }
+interface AccessRequest { id: string; name: string; role: string; note: string; at: number; status: string; decidedBy: string | null; decidedAt: number | null; reason: string | null }
 interface DocRef { file: string; version: string | null; format: string }
 interface Chapter { chapter: number; title: string; reader: DocRef | null; draft: DocRef | null; blueprint: DocRef | null; segments: Array<DocRef & { part: number }>; lockedBy: string | null; ready?: boolean }
 interface ChapterText { chapter: number; title: string; part: string; file: string; version: string | null; text: string; truncated: boolean; lockedBy: string | null }
@@ -65,7 +67,7 @@ function frame(title: string, ...content: Child[]) {
     h("a", { href: "#/" }, "Chapters"),
     isEditor() && h("a", { href: "#/codex" }, "Codex"),
     isOwner() && h("a", { href: "#/review" }, "Review"),
-    isOwner() && h("a", { href: "#/people" }, "People"),
+    isOwner() && h("a", { href: "#/people" }, "People", me.waitingRequests ? h("span", { class: "chip badge", title: "access requests waiting" }, String(me.waitingRequests)) : null),
     isOwner() && h("a", { href: "#/log" }, "Log"),
     h("span", { class: "who" }, `${me.person.name} // ${me.person.role}`),
     h("button", { class: "ghost", onclick: async () => { await api("/api/logout", { body: {} }); location.href = "/"; } }, "Sign out")
@@ -98,11 +100,55 @@ function signedOut() {
     h("div", { class: "card" },
       h("p", {}, `${me.project} is being written. Its chapters are read here by invited people only.`),
       me.mcg
-        ? h("p", {}, h("a", { class: "button primary", href: "/auth/mcg/start" }, "Sign in with MaggotClaw"))
+        ? h("p", { class: "actions" },
+            h("a", { class: "button primary", href: "/auth/mcg/start" }, "Sign in with MaggotClaw"),
+            h("a", { class: "button", href: "/auth/mcg/start" }, "Sign in to request access"))
         : h("p", { class: "muted" }, "Open the invitation link the author sent you."),
-      h("p", { class: "muted" }, "Got an invitation link? Open it first - it signs you up.")
+      h("p", { class: "muted" }, "Got an invitation link? Open it first - it signs you up. Not on the list yet? Sign in with your MaggotClaw account (or make one free on the next screen) and ask the author to let you in.")
     )
   );
+}
+
+// ---- request access (2026-10-22): signed in with MaggotClaw, not on the list yet ------------------
+
+function requestPage() {
+  const a = me.applicant ?? { status: "none" as const };
+  const signOut = h("button", { class: "ghost", onclick: async () => { await api("/api/logout", { body: {} }); location.href = "/"; } }, "Sign out");
+  const again = h("button", { onclick: async () => { me = await api<Me>("/api/me"); route(); } }, "Check again");
+  if (a.status === "waiting") {
+    return frame("Waiting for the author",
+      h("div", { class: "card" },
+        h("p", {}, `Your request to be ${a.role === "editor" ? "an editor" : "a reader"} of ${me.project} is waiting for the author.`),
+        h("p", { class: "muted" }, `Sent ${a.at ? when(a.at) : ""} as "${a.name ?? ""}". When you're let in, signing in brings you straight to the book.`),
+        a.note && h("p", { class: "muted" }, `Your note: ${a.note}`),
+        h("p", { class: "actions" }, again, signOut)));
+  }
+  if (a.status === "turned_down") {
+    return frame("Request turned down",
+      h("div", { class: "card warn" },
+        h("p", {}, `The author turned your request down.`),
+        a.reason && h("p", {}, `The author's reason: ${a.reason}`),
+        h("p", { class: "muted" }, "If you think that's a mistake, ask the author directly."),
+        h("p", { class: "actions" }, signOut)));
+  }
+  const name = h("input", { type: "text", placeholder: "Your name, as you want the author to see it", maxlength: "60", autocomplete: "name" });
+  const role = h("select", {}, h("option", { value: "reader" }, "reader - read the finished chapters"), h("option", { value: "editor" }, "editor - drafts, the Codex, propose changes"));
+  const note = h("textarea", { rows: "4", maxlength: "500", placeholder: "A short note: who you are, why you'd like in (500 characters)" });
+  const send = h("button", { class: "primary", onclick: async () => {
+    send.setAttribute("disabled", "");
+    try {
+      await api("/api/request", { body: { name: name.value, role: role.value, note: note.value } });
+      me = await api<Me>("/api/me"); route();
+    } catch (err) { notice((err as Error).message); send.removeAttribute("disabled"); }
+  } }, "Send request");
+  frame("Request access",
+    h("div", { class: "card" },
+      h("p", {}, `You're signed in with your MaggotClaw account, but you're not on the list for ${me.project} yet. ${me.project} is being written and is read by invited people only - you can ask the author to let you in.`),
+      h("label", {}, "Your name", name),
+      h("label", {}, "What you'd like to be", role),
+      h("label", {}, "Note to the author", note),
+      h("p", { class: "actions" }, send, signOut),
+      h("p", { class: "muted" }, "The author sees your name, the role you asked for and your note - not your MaggotClaw username.")));
 }
 
 async function invitation(code: string) {
@@ -149,6 +195,7 @@ async function chapters() {
         isEditor() && h("a", { class: "button", href: `#/edit/${c.chapter}` }, "Work on it"))
     ));
     frame("Chapters",
+      isOwner() && me.waitingRequests ? h("div", { class: "card request" }, `${me.waitingRequests} ${me.waitingRequests === 1 ? "person is" : "people are"} asking to be let in. `, h("a", { href: "#/people" }, "See the requests")) : null,
       isEditor() && h("p", { class: "muted" }, `Book last sent up from the author's PC: ${status.lastSyncAt ? when(Date.parse(status.lastSyncAt)) : "never"}.${status.waitingChanges ? ` ${status.waitingChanges} proposed change(s) waiting.` : ""}`),
       list.length ? h("div", { class: "grid" }, ...cards) : h("div", { class: "card" }, "No chapter is ready to read yet."));
   } catch (err) { frame("Chapters", errorBox(err)); }
@@ -451,7 +498,28 @@ async function review() {
 async function people(justMade?: { label: string; secret: string }) {
   frame("People", h("p", { class: "muted" }, "Loading..."));
   try {
-    const d = await api<{ people: Array<{ id: string; name: string; role: Role; linked: boolean; lastSeenAt: number | null }>; invites: Array<{ id: string; name: string; role: Role; expiresAt: number }>; tokens: Array<{ id: string; name: string; kind: string; lastUsedAt: number | null }> }>("/api/people");
+    const [d, rq] = await Promise.all([
+      api<{ people: Array<{ id: string; name: string; role: Role; linked: boolean; lastSeenAt: number | null }>; invites: Array<{ id: string; name: string; role: Role; expiresAt: number }>; tokens: Array<{ id: string; name: string; kind: string; requests?: boolean; lastUsedAt: number | null }>; waitingRequests?: number }>("/api/people"),
+      api<{ waiting: AccessRequest[]; decided: AccessRequest[] }>("/api/requests")
+    ]);
+    me.waitingRequests = rq.waiting.length;
+    const decide = async (r: AccessRequest, decision: "approve" | "turn_down", role: string, reason: string) => {
+      try {
+        await api(`/api/requests/${r.id}/decide`, { body: { decision, role, reason } });
+        notice(decision === "approve" ? `${r.name} is in as ${role}.` : `Turned down ${r.name}.`, "ok");
+        people();
+      } catch (err) { notice((err as Error).message); }
+    };
+    const requestRows = rq.waiting.map((r) => {
+      const sel = h("select", {}, ...(["reader", "editor", "owner"] as Role[]).map((x) => h("option", { value: x, selected: x === r.role }, x)));
+      const why = h("input", { type: "text", placeholder: "Reason (optional, they see it if turned down)", maxlength: "300" });
+      return h("div", { class: "card request" },
+        h("div", { class: "row" }, h("strong", {}, r.name), h("span", { class: "chip" }, `asks to be ${r.role}`), h("span", { class: "muted" }, when(r.at))),
+        r.note ? h("p", { class: "note" }, r.note) : h("p", { class: "muted" }, "(no note)"),
+        h("div", { class: "toolbar" }, h("span", { class: "muted" }, "Let in as"), sel,
+          h("button", { class: "primary", onclick: () => decide(r, "approve", sel.value, "") }, "Approve"),
+          why, h("button", { class: "ghost", onclick: () => { if (confirm(`Turn down ${r.name}?`)) decide(r, "turn_down", "", why.value); } }, "Turn down")));
+    });
     const shown = h("div");
     if (justMade) shown.append(h("div", { class: "card ok" }, h("p", {}, `${justMade.label} - shown once, copy it now:`), h("code", { class: "secret" }, justMade.secret),
       h("button", { onclick: () => navigator.clipboard.writeText(justMade.secret).then(() => notice("Copied.", "ok")) }, "Copy")));
@@ -461,8 +529,15 @@ async function people(justMade?: { label: string; secret: string }) {
     const days = h("select", {}, ...[1, 3, 7, 14, 30].map((n) => h("option", { value: String(n), selected: n === 7 }, `${n} days`)));
     const tname = h("input", { type: "text", placeholder: "Who uses it (Claude, The Dog Pack, MCG sync)", maxlength: "40" });
     const tkind = h("select", {}, h("option", { value: "ai" }, "ai - the AI door (/mcp)"), h("option", { value: "sync" }, "sync - the author's PC sends the book"));
+    const tmay = h("input", { type: "checkbox" }) as HTMLInputElement;
     frame("People",
       shown,
+      h("section", { class: "card" }, h("h3", {}, `Requests (${rq.waiting.length} waiting)`),
+        h("p", { class: "muted" }, "People who signed in with a MaggotClaw account and asked to be let in. Approve adds them exactly like an accepted invitation; you can change the role first."),
+        ...(requestRows.length ? requestRows : [h("p", { class: "muted" }, "No requests waiting.")]),
+        rq.decided.length > 0 && h("details", {}, h("summary", {}, `Decided (${rq.decided.length})`),
+          ...rq.decided.slice(0, 20).map((r) => h("div", { class: "row" }, h("strong", {}, r.name), h("span", { class: "chip" }, r.status === "approved" ? "approved" : "turned down"),
+            h("span", { class: "muted" }, `asked to be ${r.role} · ${r.decidedBy ?? ""} ${r.decidedAt ? when(r.decidedAt) : ""}${r.reason ? ` · ${r.reason}` : ""}`))))),
       h("section", { class: "card" }, h("h3", {}, "Invite someone"),
         h("p", { class: "muted" }, "They get a link; they sign in with their MaggotClaw account (or make one) and are in. Readers see finished Reader Copies; editors also see drafts and the Codex and can propose changes."),
         h("div", { class: "toolbar" }, name, role, days, h("button", { class: "primary", onclick: async () => {
@@ -479,10 +554,12 @@ async function people(justMade?: { label: string; secret: string }) {
           h("button", { class: "ghost", onclick: async () => { await api(`/api/invites/${i.id}/cancel`, { body: {} }); people(); } }, "Cancel"))))),
       h("section", { class: "card" }, h("h3", {}, "Tokens - the AI door and the book sync"),
         h("p", { class: "muted" }, `AI door: an MCP server at ${location.origin}/mcp, header "Authorization: Bearer <ai token>". An AI can read everything, check chapters out and propose changes - you still approve every change.`),
-        h("div", { class: "toolbar" }, tname, tkind, h("button", { class: "primary", onclick: async () => {
-          try { const r = await api<{ token: string; kind: string }>("/api/tokens", { body: { name: tname.value, kind: tkind.value } }); once(`${r.kind} token for ${tname.value}`, r.token); } catch (err) { notice((err as Error).message); }
+        h("div", { class: "toolbar" }, tname, tkind,
+          h("label", { class: "check", title: "Off unless you tick it. Lets this AI list and approve/turn down access requests on your word (never make an owner)." }, tmay, "may handle access requests"),
+          h("button", { class: "primary", onclick: async () => {
+          try { const r = await api<{ token: string; kind: string }>("/api/tokens", { body: { name: tname.value, kind: tkind.value, requests: tkind.value === "ai" && tmay.checked } }); once(`${r.kind} token for ${tname.value}`, r.token); } catch (err) { notice((err as Error).message); }
         } }, "Make token")),
-        h("div", { class: "list" }, ...d.tokens.map((t) => h("div", { class: "row" }, h("strong", {}, t.name), h("span", { class: "chip" }, t.kind), h("span", { class: "muted" }, `last used ${t.lastUsedAt ? when(t.lastUsedAt) : "never"}`),
+        h("div", { class: "list" }, ...d.tokens.map((t) => h("div", { class: "row" }, h("strong", {}, t.name), h("span", { class: "chip" }, t.kind), t.requests && h("span", { class: "chip" }, "handles access requests"), h("span", { class: "muted" }, `last used ${t.lastUsedAt ? when(t.lastUsedAt) : "never"}`),
           h("button", { class: "ghost", onclick: async () => { if (confirm(`Revoke ${t.name}?`)) { await api(`/api/tokens/${t.id}/revoke`, { body: {} }); people(); } } }, "Revoke"))))));
   } catch (err) { frame("People", errorBox(err)); }
 }
@@ -499,7 +576,7 @@ async function changeLog() {
 
 async function route() {
   if (location.pathname === "/invite") return invitation(location.hash.replace(/^#/, ""));
-  if (!me.person) return signedOut();
+  if (!me.person) return me.applicant ? requestPage() : signedOut();
   const [path, query] = (location.hash.replace(/^#/, "") || "/").split("?");
   const q = new URLSearchParams(query || "");
   let m: RegExpMatchArray | null;
