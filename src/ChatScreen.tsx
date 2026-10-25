@@ -332,7 +332,7 @@ export function ChatScreen({ role, name, onBack, onProfile, onOpenDiscord }: { r
               ? <div className="chat-placeholder">
                   <strong>{activeTitle} is quiet</strong>
                   <p>Post here, or open the full Messages window for voice calls and the whole team.</p>
-                  {onOpenDiscord && <button className="primary" onClick={onOpenDiscord}>Open Messages window</button>}
+                  {onOpenDiscord && <button onClick={onOpenDiscord}>Open Messages window</button>}
                 </div>
               : <ul className="chat-log">
                   {messages.map((m) => <li key={m.id}>

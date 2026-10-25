@@ -37,3 +37,16 @@ Source: https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_GB/cori/high
 The Cori voice is a single-speaker UK English voice trained from scratch. It
 was selected instead of voice models whose training data prohibit commercial
 use.
+
+Inter 4.1 (InterVariable)
+Copyright 2016 The Inter Project Authors
+License: SIL Open Font License 1.1 (src/kit/fonts/inter/OFL.txt, web/public/Inter-OFL.txt)
+Source: https://github.com/rsms/inter
+
+JetBrains Mono 2.304
+Copyright 2020 The JetBrains Mono Project Authors
+License: SIL Open Font License 1.1 (src/kit/fonts/jetbrains-mono/OFL.txt, web/public/JetBrainsMono-OFL.txt)
+Source: https://github.com/JetBrains/JetBrainsMono
+
+Both fonts come from the MaggotClaw design kit, self-hosted and unmodified; they
+draw the app and Web Instar text (reader prose keeps its serif).

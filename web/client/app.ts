@@ -74,7 +74,7 @@ function frame(title: string, ...content: Child[]) {
   ) : null;
   app.replaceChildren(
     h("header", { class: "top" },
-      h("a", { class: "brand", href: "#/" }, h("span", { class: "mark" }, "INSTAR"), h("span", { class: "book" }, `// ${me.project}`)),
+      h("a", { class: "brand", href: "#/" }, h("span", { class: "mark" }, "Instar"), h("span", { class: "book" }, `// ${me.project}`)),
       nav),
     h("main", { class: "page" }, h("h1", {}, title), ...content),
     h("footer", { class: "foot" }, `Web Instar ${me.version} · MaggotClaw Games · the book is the author's work - please don't share it`)
@@ -487,7 +487,7 @@ async function review() {
       h("section", { class: "card" }, h("h3", {}, `Comments without an answer (${open.length})`),
         h("div", { class: "list" }, ...open.map((c) => h("a", { class: "row-link", href: `#/read/${c.chapter}` }, `Chapter ${c.chapter} · ${c.byName}: ${c.text.slice(0, 120)}`)))),
       h("section", { class: "card" }, h("h3", {}, "Decided"),
-        h("div", { class: "list" }, ...done.filter((p) => p.status !== "waiting").slice(-30).reverse().map((p) => h("button", { class: "row-link", onclick: () => showProposal(p) }, `${p.status.toUpperCase()} · chapter ${p.chapter} · ${p.byName}${p.reason ? ` · ${p.reason}` : ""}`)))));
+        h("div", { class: "list" }, ...done.filter((p) => p.status !== "waiting").slice(-30).reverse().map((p) => h("button", { class: "row-link", onclick: () => showProposal(p) }, `${p.status.charAt(0).toUpperCase()}${p.status.slice(1)} · chapter ${p.chapter} · ${p.byName}${p.reason ? ` · ${p.reason}` : ""}`)))));
   } catch (err) { frame("Review", errorBox(err)); }
 }
 

@@ -1,0 +1,50 @@
+/* MaggotClaw design kit web fonts, SELF-HOSTED (copied 2026-10-25 from the IMAGO redesign, unmodified files).
+ * No Google Fonts call: a privacy product does not tell a third party who opened a page.
+ *
+ * Inter 4.1 (variable, weights 100-900; MaggotClaw uses 400/500/600 only)
+ *   (c) 2016 The Inter Project Authors, github.com/rsms/inter, SIL OFL 1.1 -> Inter-OFL.txt
+ * JetBrains Mono 2.304 (static 400/500/600, for numbers, codes and hashes)
+ *   (c) 2020 The JetBrains Mono Project Authors, github.com/JetBrains/JetBrainsMono,
+ *   SIL OFL 1.1 -> JetBrainsMono-OFL.txt
+ * Files are unmodified from the official GitHub releases. Keep each OFL.txt beside its
+ * files and list both fonts in the third-party notices (decision D18).
+ *
+ * Web Instar copy: flat file names, because its server only serves top-level files from public/.
+ * The family names match the stacks in ../tokens.css (--font-family-sans, --font-family-mono). */
+
+@font-face {
+  font-family: InterVariable;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("InterVariable.woff2") format("woff2");
+}
+@font-face {
+  font-family: InterVariable;
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("InterVariable-Italic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("JetBrainsMono-Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("JetBrainsMono-Medium.woff2") format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("JetBrainsMono-SemiBold.woff2") format("woff2");
+}

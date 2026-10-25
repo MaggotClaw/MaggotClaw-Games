@@ -3548,7 +3548,7 @@ function Settings({ initial, voiceOnly, onSave, onCancel, onRequestAccess, onEnt
       <hr/><p className="eyebrow">Your Access</p>
       <p className="board-hint">You are a {roleLabel(realProfileRole(profile))}. Ask MaggotClaw for more and your app unlocks itself once he approves — there is nothing to copy or paste.</p>
       <div className="form-actions">
-        <button className="primary" onClick={onRequestAccess}>Ask For More Access</button>
+        <button onClick={onRequestAccess}>Ask For More Access</button>
         <button onClick={onEnterCode}>I Was Sent A Code</button>
       </div>
     </>}
