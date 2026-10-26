@@ -2,7 +2,7 @@
 name = "maggotclaw-games"
 version = "1.28.5-beta"
 description = "Windows reader, feedback, and voice companion for MaggotClaw Games"
-authors = ["Maggot Claw"]
+authors = ["MaggotClaw Games LLC"]
 edition = "2021"
 
 [lib]

@@ -27,6 +27,9 @@
     }
   },
   "bundle": {
+    "publisher": "MaggotClaw Games LLC",
+    "copyright": "MaggotClaw Games LLC",
+    "homepage": "https://maggotclawgames.com",
     "active": true,
     "targets": [
       "nsis"
