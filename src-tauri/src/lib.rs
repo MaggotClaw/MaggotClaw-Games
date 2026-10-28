@@ -6,6 +6,7 @@ mod dropbox;
 mod native_speech;
 mod piper_speech;
 mod project_workspace;
+mod vault_backup;
 
 const OPENAI_KEY_SERVICE: &str = "MaggotClaw Games";
 const OPENAI_KEY_ACCOUNT: &str = "openai-api-key";
@@ -523,6 +524,8 @@ pub fn run() {
             project_workspace::write_workspace_file,
             project_workspace::move_workspace_file,
             project_workspace::search_project_documents,
+            vault_backup::backup_to_vault,
+            vault_backup::last_vault_backup,
             dropbox::dropbox_list_folder,
             dropbox::dropbox_read_text,
             dropbox::dropbox_sharing_available,

@@ -82,6 +82,30 @@ export async function updateFromBookFolder(
   return done;
 }
 
+export interface VaultBackup {
+  lastBackupAt: string;
+  lastBackupLocal: string;
+  bookFolder: string;
+  files: number;
+  bytes: number;
+  copied: number;
+  settingsSaved: boolean;
+  snapshot: string | null;
+  fingerprint: string;
+  programVersion: string;
+}
+
+// Copies the book folder and settings to D:\Instar Backup (the VaultMag drive)
+// and makes a dated zip when something changed. Only the Backup button calls
+// this: there is no schedule.
+export function backupToVault(folder: string, settings: string): Promise<VaultBackup> {
+  return invoke("backup_to_vault", { folder, settings });
+}
+
+export function lastVaultBackup(): Promise<VaultBackup | null> {
+  return invoke("last_vault_backup");
+}
+
 export function workspaceStatus(): Promise<WorkspaceStatus> {
   return invoke("project_workspace_status");
 }

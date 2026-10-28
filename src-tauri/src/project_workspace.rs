@@ -573,7 +573,7 @@ const LOCAL_BOOK_TEXT: [&str; 3] = ["txt", "md", "json"];
 const LOCAL_BOOK_DOCUMENTS: [&str; 2] = ["docx", "pdf"];
 const LOCAL_BOOK_IMAGES: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
 
-fn book_folder_path(folder: &str) -> Result<PathBuf, String> {
+pub(crate) fn book_folder_path(folder: &str) -> Result<PathBuf, String> {
     let given = PathBuf::from(folder.trim());
     if given.as_os_str().is_empty() {
         return Err("No book folder is set.".to_string());

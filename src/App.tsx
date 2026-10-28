@@ -9,7 +9,7 @@ import { deleteComment, loadDocument, loadPosition, loadRecoverableComments, loa
 import type { ConnectionSettings, DocumentRecord, ReaderComment, ProjectRole } from "./shared/types";
 import { loadVoiceSettings, saveVoiceSettings, type VoiceSettings } from "./voiceSettings";
 import { createConversationAdapter } from "./desktopConversation";
-import { downloadProject, formatWorkspaceTime, initializeWorkspace, openWorkspace, updateFromBookFolder, workspaceStatus, type DownloadProgress, type WorkspaceStatus } from "./projectWorkspace";
+import { backupToVault, downloadProject, formatWorkspaceTime, initializeWorkspace, lastVaultBackup, openWorkspace, updateFromBookFolder, workspaceStatus, type DownloadProgress, type VaultBackup, type WorkspaceStatus } from "./projectWorkspace";
 import { canPerform, profileRole, realProfileRole, getViewAs, setViewAs, roleLabel, ROLE_ORDER, setProfileRole } from "./permissions";
 import { decideAccessRequest, dismissAccessRequest, pendingRequests, submitAccessRequest, type AccessRequest } from "./accessRequests";
 import { makeRequestCode, makeUnlockCode, parseRequestCode, parseUnlockCode, unlockMatchesProfile } from "./accessCodes";
@@ -282,6 +282,7 @@ export function App() {
   const [workspace, setWorkspace] = useState<WorkspaceStatus | null>(null);
   const [workspaceProgress, setWorkspaceProgress] = useState<DownloadProgress | null>(null);
   const [workspaceBusy, setWorkspaceBusy] = useState(false);
+  const [vaultBackup, setVaultBackup] = useState<VaultBackup | null>(null);
   const [requests, setRequests] = useState<AccessRequest[]>(() => pendingRequests());
   const [requestCode, setRequestCode] = useState("");
   const [syncMessage, setSyncMessage] = useState("");
@@ -1358,6 +1359,7 @@ export function App() {
 
   async function openLongRotWorkspace() {
     setScreen("project-workspace");
+    void lastVaultBackup().then(setVaultBackup).catch(() => undefined);
     try {
       setWorkspace(await workspaceStatus());
     } catch (error) {
@@ -1400,6 +1402,24 @@ export function App() {
       setStatus(`${result.stage} Dropbox was not changed.`);
     } catch (error) {
       setStatus(`${message(error)} Dropbox was not changed.`);
+    } finally {
+      setWorkspaceBusy(false);
+    }
+  }
+
+  // Only ever run by the Backup button: there is no schedule.
+  async function backUpToVault() {
+    const folder = activeProject().localFolder;
+    if (!folder) return;
+    setWorkspaceBusy(true);
+    setStatus("Backing up to the VaultMag drive…");
+    try {
+      const result = await backupToVault(folder, JSON.stringify(collectSettings(), null, 1));
+      setVaultBackup(result);
+      const snapshot = result.snapshot ? `New snapshot: ${result.snapshot}.` : "Nothing changed since the last backup, so no new snapshot.";
+      setStatus(`Backed up to D:\\Instar Backup: ${result.files} files checked, ${result.copied} copied. ${snapshot} Your book folder was not changed.`);
+    } catch (error) {
+      setStatus(`${message(error)} Your book folder was not changed.`);
     } finally {
       setWorkspaceBusy(false);
     }
@@ -2079,6 +2099,7 @@ export function App() {
       <section className="workspace-card">
         <div><span>Local workspace</span><strong>{workspace?.initialized ? "Ready" : "Not prepared yet"}</strong><small>{workspace?.workspacePath || "The standard MaggotClaw Games Projects folder will be used."}</small></div>
         <div><span>Files downloaded</span><strong>{workspace?.downloadedFiles || 0}</strong><small>{activeProject().localFolder ? "Copied in from your book folder; the character pictures are kept beside them." : `${workspace?.pendingBinaryFiles || 0} Word, PDF, image, or other binary files left on Dropbox: pictures and other kinds the app cannot open.`}<br/>Last completed file save: {formatWorkspaceTime(workspace?.lastDownloadAt || null)}{syncMessage ? <><br/>{syncMessage}</> : null}<br/><button className="text-button inline" onClick={() => openFilesFrom("project-workspace")} disabled={!workspace?.downloadedFiles}>View The File List →</button></small></div>
+        {activeProject().localFolder && canPerform(role, "manage") && <div><span>Last backup</span><strong>{vaultBackup ? vaultBackup.lastBackupLocal : "Never"}</strong><small>{vaultBackup ? `${vaultBackup.files} files on the VaultMag drive (D:\\Instar Backup)${vaultBackup.snapshot ? ` · snapshot ${vaultBackup.snapshot}` : ""}.` : "Press Backup to copy the book folder and settings to the VaultMag drive (D:\\Instar Backup)."}</small></div>}
         <div><span>Uploads</span><strong>{canPerform(role, "manage") ? "Owner Only" : "Locked"}</strong><small>{activeProject().localFolder ? "Nothing is uploaded: you write in the book folder on your desktop, then press Update From Book Folder." : canPerform(role, "manage") ? "Upload Approved sends everything in 05 Approved Uploads to the shared copy." : "Uploads run from the owner\u2019s account."}</small></div>
       </section>
       {workspaceProgress && <section className="download-progress"><strong>{workspaceProgress.stage}</strong><p>{workspaceProgress.completed} of {workspaceProgress.total || "?"} text files saved · {workspaceProgress.skipped} other files recorded</p></section>}
@@ -2093,6 +2114,7 @@ export function App() {
         {activeProject().localFolder ? null : canPerform(role, "manage")
           ? <button onClick={() => { if (window.confirm("Upload everything in 05 Approved Uploads? This changes the real project files everyone sees.")) void uploadApproved(); }} disabled={workspaceBusy}><span className="act-mark up" aria-hidden="true" />Upload Approved</button>
           : canPerform(role, "upload") && <button title="Uploads run from the owner's account for now." disabled><span className="act-mark up" aria-hidden="true" />Upload Approved</button>}
+        {activeProject().localFolder && canPerform(role, "manage") && <button onClick={() => void backUpToVault()} disabled={workspaceBusy}><span className="act-mark folder" aria-hidden="true" />Backup</button>}
         <button onClick={() => void openWorkspace()} disabled={!workspace?.initialized || workspaceBusy}><span className="act-mark folder" aria-hidden="true" />Open Local Folder</button>
       </section>
       <footer className="safe-status">{status}</footer>
