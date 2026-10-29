@@ -9,7 +9,7 @@ import { deleteComment, loadDocument, loadPosition, loadRecoverableComments, loa
 import type { ConnectionSettings, DocumentRecord, ReaderComment, ProjectRole } from "./shared/types";
 import { loadVoiceSettings, saveVoiceSettings, type VoiceSettings } from "./voiceSettings";
 import { createConversationAdapter } from "./desktopConversation";
-import { backupToVault, downloadProject, formatWorkspaceTime, initializeWorkspace, lastVaultBackup, openWorkspace, updateFromBookFolder, workspaceStatus, type DownloadProgress, type VaultBackup, type WorkspaceStatus } from "./projectWorkspace";
+import { backupToVault, CHAPTER_WORD_TARGET, downloadProject, formatWorkspaceTime, initializeWorkspace, lastVaultBackup, openWorkspace, updateFromBookFolder, wordMeterLevel, workspaceStatus, type DownloadProgress, type VaultBackup, type WorkspaceStatus } from "./projectWorkspace";
 import { canPerform, profileRole, realProfileRole, getViewAs, setViewAs, roleLabel, ROLE_ORDER, setProfileRole } from "./permissions";
 import { decideAccessRequest, dismissAccessRequest, pendingRequests, submitAccessRequest, type AccessRequest } from "./accessRequests";
 import { makeRequestCode, makeUnlockCode, parseRequestCode, parseUnlockCode, unlockMatchesProfile } from "./accessCodes";
@@ -1417,7 +1417,9 @@ export function App() {
       const result = await backupToVault(folder, JSON.stringify(collectSettings(), null, 1));
       setVaultBackup(result);
       const snapshot = result.snapshot ? `New snapshot: ${result.snapshot}.` : "Nothing changed since the last backup, so no new snapshot.";
-      setStatus(`Backed up to D:\\Instar Backup: ${result.files} files checked, ${result.copied} copied. ${snapshot} Your book folder was not changed.`);
+      const before = result.history?.at(-1)?.totalWords;
+      const growth = before === undefined ? "" : ` (${result.totalWords! - before >= 0 ? "+" : ""}${(result.totalWords! - before).toLocaleString()} since the last backup)`;
+      setStatus(`Backed up to D:\\Instar Backup: ${result.files} files checked, ${result.copied} copied. ${snapshot} Book: ${(result.totalWords ?? 0).toLocaleString()} words${growth}. Your book folder was not changed.`);
     } catch (error) {
       setStatus(`${message(error)} Your book folder was not changed.`);
     } finally {
@@ -2099,9 +2101,17 @@ export function App() {
       <section className="workspace-card">
         <div><span>Local workspace</span><strong>{workspace?.initialized ? "Ready" : "Not prepared yet"}</strong><small>{workspace?.workspacePath || "The standard MaggotClaw Games Projects folder will be used."}</small></div>
         <div><span>Files downloaded</span><strong>{workspace?.downloadedFiles || 0}</strong><small>{activeProject().localFolder ? "Copied in from your book folder; the character pictures are kept beside them." : `${workspace?.pendingBinaryFiles || 0} Word, PDF, image, or other binary files left on Dropbox: pictures and other kinds the app cannot open.`}<br/>Last completed file save: {formatWorkspaceTime(workspace?.lastDownloadAt || null)}{syncMessage ? <><br/>{syncMessage}</> : null}<br/><button className="text-button inline" onClick={() => openFilesFrom("project-workspace")} disabled={!workspace?.downloadedFiles}>View The File List →</button></small></div>
-        {activeProject().localFolder && canPerform(role, "manage") && <div><span>Last backup</span><strong>{vaultBackup ? vaultBackup.lastBackupLocal : "Never"}</strong><small>{vaultBackup ? `${vaultBackup.files} files on the VaultMag drive (D:\\Instar Backup)${vaultBackup.snapshot ? ` · snapshot ${vaultBackup.snapshot}` : ""}.` : "Press Backup to copy the book folder and settings to the VaultMag drive (D:\\Instar Backup)."}</small></div>}
+        {activeProject().localFolder && canPerform(role, "manage") && <div><span>Last backup</span><strong>{vaultBackup ? vaultBackup.lastBackupLocal : "Never"}</strong><small>{vaultBackup ? `${vaultBackup.files} files on the VaultMag drive (D:\\Instar Backup)${vaultBackup.snapshot ? ` · snapshot ${vaultBackup.snapshot}` : ""}${vaultBackup.totalWords !== undefined ? ` · ${vaultBackup.totalWords.toLocaleString()} words` : ""}.` :"Press Backup to copy the book folder and settings to the VaultMag drive (D:\\Instar Backup)."}</small></div>}
         <div><span>Uploads</span><strong>{canPerform(role, "manage") ? "Owner Only" : "Locked"}</strong><small>{activeProject().localFolder ? "Nothing is uploaded: you write in the book folder on your desktop, then press Update From Book Folder." : canPerform(role, "manage") ? "Upload Approved sends everything in 05 Approved Uploads to the shared copy." : "Uploads run from the owner\u2019s account."}</small></div>
       </section>
+      {activeProject().localFolder && canPerform(role, "manage") && vaultBackup?.chapters?.length ? <section className="word-meters" aria-label="Words per chapter at the last backup">
+        <h2>Words per chapter <small>{(vaultBackup.totalWords ?? 0).toLocaleString()} in the book · target {CHAPTER_WORD_TARGET.toLocaleString()} a chapter · counted at the last backup</small></h2>
+        <ul>{vaultBackup.chapters.map((item) => <li key={item.chapter} title={item.file ?? "No Reader Copy yet"}>
+          <span>{item.chapter.replace("Chapter ", "Ch ")}</span>
+          <span className={`word-meter ${wordMeterLevel(item.words)}`}><span style={{ width: `${Math.min(100, item.words / CHAPTER_WORD_TARGET * 100)}%` }} /></span>
+          <small>{item.words.toLocaleString()}</small>
+        </li>)}</ul>
+      </section> : null}
       {workspaceProgress && <section className="download-progress"><strong>{workspaceProgress.stage}</strong><p>{workspaceProgress.completed} of {workspaceProgress.total || "?"} text files saved · {workspaceProgress.skipped} other files recorded</p></section>}
       {/* One shape for all of them. Three had the green treatment and three
           did not, which read as three being more important rather than as an

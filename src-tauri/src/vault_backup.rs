@@ -8,7 +8,7 @@
 //   last-backup.json        what VaultMag's INSTAR tab reads
 // The book folder is only ever read, and nothing on D: is ever deleted.
 
-use crate::project_workspace::book_folder_path;
+use crate::project_workspace::{book_folder_path, is_title_only_placeholder};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -38,6 +38,154 @@ pub struct BackupStatus {
     snapshot: Option<String>,
     fingerprint: String,
     program_version: String,
+    /// Words in each chapter's newest Reader Copy at this backup.
+    #[serde(default)]
+    chapters: Vec<ChapterWords>,
+    #[serde(default)]
+    total_words: usize,
+    /// Earlier backups' totals, oldest first, so the book's growth shows.
+    #[serde(default)]
+    history: Vec<WordsAt>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterWords {
+    chapter: String,
+    /// The Reader Copy counted, or None when the chapter has none yet.
+    file: Option<String>,
+    words: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WordsAt {
+    at: String,
+    total_words: usize,
+}
+
+const HISTORY_KEPT: usize = 100;
+
+// ---- Word counts ----
+// A chapter's words are its newest Reader Copy's. Many Reader Copy .txt files
+// hold only the title block while the text lives in the .docx beside them, so
+// a title-only .txt falls back to the Word document of the same name.
+
+/// "C01-R Reader Copy - The Bounty v9.7" -> [9, 7]; "… v1_9" -> [1, 9].
+fn version_of(stem: &str) -> Vec<u32> {
+    stem.rsplit_once(" v")
+        .map(|(_, version)| {
+            version
+                .split(['.', '_'])
+                .map(|part| part.trim().parse().unwrap_or(0))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn count_words(text: &str) -> usize {
+    text.split_whitespace()
+        .filter(|word| word.chars().any(char::is_alphanumeric))
+        .count()
+}
+
+/// The words of a .docx: the text of word/document.xml with paragraph,
+/// line-break and tab marks turned into spaces and every other tag dropped
+/// (a word split across formatting runs stays one word).
+fn docx_text(path: &Path) -> Option<String> {
+    let file = fs::File::open(path).ok()?;
+    let mut archive = zip::ZipArchive::new(io::BufReader::new(file)).ok()?;
+    let mut xml = String::new();
+    io::Read::read_to_string(&mut archive.by_name("word/document.xml").ok()?, &mut xml).ok()?;
+    Some(xml_words(&xml))
+}
+
+fn xml_words(xml: &str) -> String {
+    let mut out = String::with_capacity(xml.len() / 4);
+    let mut rest = xml;
+    while let Some(open) = rest.find('<') {
+        out.push_str(&rest[..open]);
+        let Some(close) = rest[open..].find('>') else { break };
+        let tag = &rest[open + 1..open + close];
+        if tag == "/w:p" || tag.starts_with("w:br") || tag.starts_with("w:tab") || tag.starts_with("w:cr") {
+            out.push(' ');
+        }
+        rest = &rest[open + close + 1..];
+    }
+    out
+}
+
+fn chapter_words(book: &Path) -> Vec<ChapterWords> {
+    let Ok(entries) = fs::read_dir(book) else { return Vec::new() };
+    let mut chapters: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.is_dir()
+                && path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with("Chapter "))
+        })
+        .collect();
+    chapters.sort();
+    chapters
+        .iter()
+        .map(|folder| {
+            let chapter = folder.file_name().unwrap_or_default().to_string_lossy().to_string();
+            let mut copies: Vec<(Vec<u32>, PathBuf)> = fs::read_dir(folder)
+                .map(|entries| {
+                    entries
+                        .flatten()
+                        .map(|entry| entry.path())
+                        .filter(|path| {
+                            let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("");
+                            let extension = path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
+                            name.contains("Reader Copy") && (extension == "txt" || extension == "docx")
+                        })
+                        .map(|path| {
+                            let stem = path.file_stem().unwrap_or_default().to_string_lossy().to_string();
+                            (version_of(&stem), path)
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            // Newest version first; at the same version the .txt is tried first.
+            copies.sort_by(|left, right| {
+                right.0.cmp(&left.0).then_with(|| {
+                    let is_docx = |path: &PathBuf| path.extension().is_some_and(|value| value.eq_ignore_ascii_case("docx"));
+                    is_docx(&left.1).cmp(&is_docx(&right.1))
+                })
+            });
+            let newest = copies.first().map(|(version, _)| version.clone());
+            for (version, path) in &copies {
+                if Some(version) != newest.as_ref() {
+                    break;
+                }
+                let is_docx = path.extension().is_some_and(|value| value.eq_ignore_ascii_case("docx"));
+                let text = if is_docx {
+                    docx_text(path)
+                } else {
+                    fs::read(path).ok().map(|bytes| String::from_utf8_lossy(&bytes).to_string())
+                };
+                let Some(text) = text else { continue };
+                if !is_docx && is_title_only_placeholder(&text) {
+                    continue;
+                }
+                return ChapterWords {
+                    chapter,
+                    file: path.file_name().map(|name| name.to_string_lossy().to_string()),
+                    words: count_words(&text),
+                };
+            }
+            // No Reader Copy with any text yet.
+            ChapterWords {
+                chapter,
+                file: copies.first().and_then(|(_, path)| path.file_name()).map(|name| name.to_string_lossy().to_string()),
+                words: 0,
+            }
+        })
+        .collect()
 }
 
 fn local_stamp() -> (String, String) {
@@ -184,12 +332,29 @@ fn run_backup(folder: String, settings: String) -> Result<BackupStatus, String> 
         None
     };
 
+    let chapters = chapter_words(&book);
+    let total_words = chapters.iter().map(|item| item.words).sum();
+    let mut history = previous
+        .as_ref()
+        .map(|last| {
+            let mut kept = last.history.clone();
+            kept.push(WordsAt { at: last.last_backup_at.clone(), total_words: last.total_words });
+            kept
+        })
+        .unwrap_or_default();
+    if history.len() > HISTORY_KEPT {
+        history.drain(..history.len() - HISTORY_KEPT);
+    }
+
     let status = BackupStatus {
         last_backup_at: std::time::SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|value| value.as_secs().to_string())
             .unwrap_or_else(|_| "0".to_string()),
         last_backup_local: readable,
+        chapters,
+        total_words,
+        history,
         book_folder: book.display().to_string(),
         files: files.len(),
         bytes,
@@ -220,4 +385,35 @@ pub async fn backup_to_vault(folder: String, settings: String) -> Result<BackupS
 #[tauri::command]
 pub fn last_vault_backup() -> Option<BackupStatus> {
     read_status(Path::new(BACKUP_ROOT))
+}
+
+#[cfg(test)]
+mod word_tests {
+    use super::*;
+
+    #[test]
+    fn versions_compare_as_numbers() {
+        assert!(version_of("C01-R Reader Copy - The Bounty v9.10") > version_of("C01-R Reader Copy - The Bounty v9.7"));
+        assert_eq!(version_of("C01-D Chapter Draft - The Bounty v1_9"), vec![1, 9]);
+    }
+
+    #[test]
+    fn word_runs_stay_one_word_and_paragraphs_split() {
+        let xml = "<w:p><w:r><w:t>Black wa</w:t></w:r><w:r><w:t>ter</w:t></w:r></w:p><w:p><w:r><w:t>keeps</w:t></w:r></w:p>";
+        assert_eq!(count_words(&xml_words(xml)), 3);
+    }
+
+    #[test]
+    fn dividers_are_not_words() {
+        assert_eq!(count_words("════ THE LONG ROT ════ — -"), 3);
+    }
+
+    /// Prints the counts for the copy on D:. Run with: cargo test -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn counts_the_backup_copy() {
+        for item in chapter_words(Path::new(r"D:\Instar Backup\01 Book Folder\The Long Rot")) {
+            println!("{} | {} | {:?}", item.chapter, item.words, item.file);
+        }
+    }
 }

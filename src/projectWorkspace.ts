@@ -93,6 +93,18 @@ export interface VaultBackup {
   snapshot: string | null;
   fingerprint: string;
   programVersion: string;
+  chapters?: Array<{ chapter: string; file: string | null; words: number }>;
+  totalWords?: number;
+  history?: Array<{ at: string; totalWords: number }>;
+}
+
+// Owner, 2026-10-29: a finished chapter is about 10,000 words. The meter is
+// red under half of that, yellow until it gets there, green once it does.
+export const CHAPTER_WORD_TARGET = 10000;
+
+export function wordMeterLevel(words: number): "red" | "yellow" | "green" {
+  if (words >= CHAPTER_WORD_TARGET) return "green";
+  return words >= CHAPTER_WORD_TARGET / 2 ? "yellow" : "red";
 }
 
 // Copies the book folder and settings to D:\Instar Backup (the VaultMag drive)

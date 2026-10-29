@@ -1,6 +1,6 @@
 [package]
 name = "maggotclaw-games"
-version = "1.28.6-beta"
+version = "1.28.7-beta"
 description = "Windows reader, feedback, and voice companion for MaggotClaw Games"
 authors = ["MaggotClaw Games LLC"]
 edition = "2021"

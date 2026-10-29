@@ -765,6 +765,18 @@ button.text-button.mode-back:hover { color: var(--color-on-accent); background: 
 .workspace-actions button:disabled { opacity: .45; cursor: not-allowed; }
 .download-progress { margin: var(--space-5) 0 0; padding: var(--space-5) var(--space-5); color: var(--color-text); background: var(--color-surface-2); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); }
 .download-progress p { margin: var(--space-2) 0 0; color: var(--mc-muted); }
+/* Words per chapter at the last backup: a thin bar toward the 10,000-word target. */
+.word-meters { margin: var(--space-5) 0 0; padding: var(--space-5); background: var(--color-surface); border: 1px solid var(--mc-border); border-radius: var(--radius-lg); }
+.word-meters h2 { margin: 0 0 var(--space-4); font: 600 var(--font-caption-size) var(--font-family-sans); color: var(--mc-green); }
+.word-meters h2 small { margin-left: var(--space-2); color: var(--mc-muted); font-weight: 400; }
+.word-meters ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-2) var(--space-6); margin: 0; padding: 0; list-style: none; }
+.word-meters li { display: grid; grid-template-columns: 3.2em 1fr 4.5em; align-items: center; gap: var(--space-3); font-size: var(--font-caption-size); }
+.word-meters li small { color: var(--mc-muted); text-align: right; font-variant-numeric: tabular-nums; }
+.word-meter { height: 6px; overflow: hidden; background: var(--color-surface-2); border-radius: 3px; }
+.word-meter > span { display: block; height: 100%; min-width: 2px; border-radius: 3px; }
+.word-meter.red > span { background: var(--color-danger); }
+.word-meter.yellow > span { background: var(--color-warning); }
+.word-meter.green > span { background: var(--color-success); }
 .folder-map { margin: var(--space-7) 0; }
 .folder-map ol { display: grid; gap: var(--space-4); padding: 0; list-style: none; }
 .folder-map li { display: grid; grid-template-columns: minmax(150px, .4fr) 1fr; gap: var(--space-5); padding: var(--space-5) var(--space-5); background: var(--color-surface); border-left: 3px solid var(--mc-green); }
