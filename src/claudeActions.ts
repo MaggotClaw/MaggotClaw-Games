@@ -161,12 +161,12 @@ export const ACTIONS_GUIDE_PATH =
 // project files itself. Pasted once into a Project's instructions, it holds
 // for every conversation instead of being re-pasted into each one.
 export function claudePointer(): string {
-  return `You can act inside the MaggotClaw Games app. Read ${ACTIONS_GUIDE_PATH} for how, and follow it. Anything that changes the book waits for the author's OK GO.`;
+  return `You can act inside the Instar app. Read ${ACTIONS_GUIDE_PATH} for how, and follow it. Anything that changes the book waits for the author's OK GO.`;
 }
 
 // The whole manual, for an assistant that cannot reach Dropbox yet.
 export function claudeInstructions(): string {
-  return `You can act inside the MaggotClaw Games app.
+  return `You can act inside the Instar app.
 
 Write a JSON file to Dropbox at ${actionsPath()} shaped like:
 

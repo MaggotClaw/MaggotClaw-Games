@@ -165,7 +165,7 @@ export async function checkForUpdates(current: string): Promise<UpdateResult> {
   const repo = getUpdateRepo();
   if (!manifestUrl && !isValidRepo(repo)) return { state: "unconfigured" };
   if (!("__TAURI_INTERNALS__" in window)) {
-    return { state: "error", message: "Open the installed MaggotClaw Games app to check for updates." };
+    return { state: "error", message: "Open the installed Instar app to check for updates." };
   }
   const { invoke } = await import("@tauri-apps/api/core");
   let firstProblem = "";

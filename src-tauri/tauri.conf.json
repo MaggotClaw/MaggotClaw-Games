@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "MaggotClaw Games",
+  "productName": "Instar",
   "version": "1.28.7-beta",
   "identifier": "com.maggotclaw.games",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "MaggotClaw Games",
+        "title": "Instar",
         "width": 1120,
         "height": 820,
         "minWidth": 180,

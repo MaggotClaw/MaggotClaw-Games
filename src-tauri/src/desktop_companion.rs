@@ -1283,7 +1283,7 @@ pub fn save_reading_check(first: String, second: String) -> Result<String, Strin
         }
     };
     let text = format!(
-        "MaggotClaw Games — Reading Check\n\n{}{}",
+        "Instar — Reading Check\n\n{}{}",
         section("First Look", &first),
         section("Second Look", &second)
     );

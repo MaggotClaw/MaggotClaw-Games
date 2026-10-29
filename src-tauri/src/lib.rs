@@ -539,7 +539,7 @@ pub fn run() {
             dropbox::read_bridge_env
         ])
         .build(tauri::generate_context!())
-        .expect("error while building MaggotClaw Games")
+        .expect("error while building Instar")
         .run(|_, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 native_speech::shutdown_native_dictation();

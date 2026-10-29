@@ -103,7 +103,7 @@ export function UpdateChecker({ configurable = false }: { configurable?: boolean
         <button className="primary tiny" onClick={() => {
           const link = shared;
           void import("@tauri-apps/api/core").then(({ invoke }) =>
-            invoke("open_url", { url: "mailto:?subject=" + encodeURIComponent("MaggotClaw Games") + "&body=" + encodeURIComponent("Download MaggotClaw Games here: " + link) })
+            invoke("open_url", { url: "mailto:?subject=" + encodeURIComponent("Instar") + "&body=" + encodeURIComponent("Download Instar here: " + link) })
           );
         }}>Email</button>
         <button className="primary tiny" onClick={() => {
@@ -111,7 +111,7 @@ export function UpdateChecker({ configurable = false }: { configurable?: boolean
           const number = window.prompt("Their phone number (leave blank to just open your messaging app):") ?? "";
           const clean = number.replace(/[^\d+]/g, "");
           void import("@tauri-apps/api/core").then(({ invoke }) =>
-            invoke("open_url", { url: `sms:${clean}?body=` + encodeURIComponent("Download MaggotClaw Games here: " + link) })
+            invoke("open_url", { url: `sms:${clean}?body=` + encodeURIComponent("Download Instar here: " + link) })
           ).catch(() => void copyShareLink(link));
         }}>Text</button>
         <button className="primary tiny" onClick={() => {
