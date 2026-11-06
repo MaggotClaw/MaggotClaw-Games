@@ -45,7 +45,7 @@
       "resources/vosk-model/**/*",
       "resources/piper/**/*"
     ],
-    "shortDescription": "The reader, voice, project, and collaboration hub for MaggotClaw Games",
+    "shortDescription": "Instar: the reader, voice, project, and collaboration hub from MaggotClaw Games LLC",
     "category": "Productivity",
     "windows": {
       "nsis": {

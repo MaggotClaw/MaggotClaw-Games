@@ -7,7 +7,7 @@ use std::{
     sync::Mutex,
 };
 
-// Which project this app is working on. MaggotClaw Games is the program; a
+// Which project this app is working on. Instar is the program; a
 // project is one of the things worked on inside it, so the name and remote
 // folder are set by the app rather than baked in here.
 /// (project name, its Dropbox root, its shared library if it has one)

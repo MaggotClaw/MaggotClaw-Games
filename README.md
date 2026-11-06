@@ -1,7 +1,12 @@
-# MaggotClaw Games
+# Instar
 
-Windows-first project hub, Reader Mode, and no-API-key Voice Companion for
-MaggotClaw Games. The Long Rot is the first project used inside the app; it is
+Instar is the owner's book-writing program, from MaggotClaw Games LLC. Until
+1.28.7-beta it was built and installed under the name "MaggotClaw Games". The
+package name, exe name (`maggotclaw-games.exe`), app ID (`com.maggotclaw.games`),
+`Documents\MaggotClaw Games`, the settings file name and the Dropbox paths keep
+the old name on purpose: changing them would move or lose saved data.
+
+Windows-first project hub, Reader Mode, and no-API-key Voice Companion. The Long Rot is the first project used inside the app; it is
 not permanently built into the finished product.
 
 Current installed development version: `1.28.0-beta`.

@@ -306,7 +306,7 @@ async fn download_and_install_update(url: String) -> Result<(), String> {
         return Err(format!("The download failed ({}).", response.status().as_u16()));
     }
     let bytes = response.bytes().await.map_err(|_| "The download was interrupted.".to_string())?;
-    let path = std::env::temp_dir().join("MaggotClaw-Games-update-setup.exe");
+    let path = std::env::temp_dir().join("Instar-update-setup.exe");
     std::fs::write(&path, &bytes).map_err(|_| "The installer could not be saved.".to_string())?;
     std::process::Command::new("cmd")
         .args(["/C", "start", "", path.to_string_lossy().as_ref()])
@@ -372,7 +372,7 @@ async fn openai_respond(input: String, conversation: Vec<Value>) -> Result<Strin
     transcript.push_str(&format!("user: {}", input));
     let body = serde_json::json!({
         "model": "gpt-5.4-mini",
-        "instructions": "You are the voice assistant for the MaggotClaw Games project the author is working on. Be concise, clear, and honest. Distinguish established project facts from suggestions. Never claim that a project file changed. This initial talk mode has no live project-file tool access, so say when an answer requires consulting project files.",
+        "instructions": "You are the voice assistant for the Instar project the author is working on. Be concise, clear, and honest. Distinguish established project facts from suggestions. Never claim that a project file changed. This initial talk mode has no live project-file tool access, so say when an answer requires consulting project files.",
         "input": transcript,
         "max_output_tokens": 800
     });

@@ -1,6 +1,6 @@
 // The projects this app works on.
 //
-// MaggotClaw Games is the program. A project — The Long Rot, Project Zero
+// Instar is the program. A project — The Long Rot, Project Zero
 // Author, or anything added later — is just one thing being worked on inside
 // it. Nothing outside a project's own files should ever name a project.
 
