@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { checkForUpdates, downloadShareLink, getUpdateRepo, openDownload, type UpdateResult } from "./updates";
+import { checkForUpdates, downloadShareLink, getUpdateRepo, isNewer, latestLine, openDownload, type UpdateResult } from "./updates";
 
-// Small, self-contained "Check for updates" control. Shows the current version,
-// checks the author's published update file (Dropbox by default, GitHub only if
+// Small, self-contained "Check for updates" control. Always shows the current
+// version and the latest one, checks the author's published update file (Dropbox by default, GitHub only if
 // a repository is set), and offers the download when a newer build exists.
 // Used in the hub header and in Settings.
 export function UpdateChecker({ configurable = false }: { configurable?: boolean }) {
@@ -31,7 +31,9 @@ export function UpdateChecker({ configurable = false }: { configurable?: boolean
           const { getVersion } = await import("@tauri-apps/api/app");
           const value = await getVersion();
           if (alive) setVersion(value);
-        } catch { /* leave blank */ }
+        } catch {
+          if (alive) setResult({ state: "error", message: "The app version could not be read, so updates cannot be compared." });
+        }
       } else if (alive) {
         setVersion("dev");
       }
@@ -71,13 +73,14 @@ export function UpdateChecker({ configurable = false }: { configurable?: boolean
 
   return <div className="update-checker">
     <div className="update-line">
-      <span className="app-version">Version {version || "…"}</span>
+      <span className="app-version">Current version: {version || "unknown"}</span>
+      <span className="app-version">{latestLine(result, busy)}</span>
       <button className="text-button" onClick={() => void check()} disabled={busy}>
         {busy ? "Checking…" : "Check for updates"}
       </button>
     </div>
 
-    {result?.state === "current" && <span className="update-status ok">You're on the latest version.</span>}
+    {result?.state === "current" && <span className="update-status ok">{result.latest && isNewer(result.current, result.latest) ? "This copy is newer than the published version." : "You're on the latest version."}</span>}
     {result?.state === "unconfigured" && <span className="update-status warn">No update source is set on this build.</span>}
     {result?.state === "error" && <span className="update-status warn">{result.message}</span>}
     {result?.state === "available" && <div className="update-available">

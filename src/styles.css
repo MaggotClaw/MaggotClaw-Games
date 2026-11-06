@@ -6,6 +6,8 @@
   --hover: var(--color-surface-2); --sel: var(--color-accent-subtle);
   --glowc: var(--color-accent-subtle); --glowm: var(--color-accent-subtle); --glowg: var(--color-success-bg); --glowa: var(--color-warning-bg);
   --mono: var(--font-family-sans); --disp: var(--font-family-sans); --read: Georgia, 'Times New Roman', serif;
+  /* The reading page is paper on both sides: never turned dark by the light theme's ink. */
+  --paper: light-dark(var(--color-surface), var(--color-text)); --paper-ink: light-dark(var(--color-text), var(--color-on-accent));
   --mc-green: var(--color-accent); --mc-green-soft: var(--color-accent-hover); --mc-black: var(--color-bg); --mc-panel: var(--color-surface);
   --mc-panel-2: var(--color-surface-2); --mc-border: var(--color-border); --mc-white: var(--color-text); --mc-muted: var(--color-text-muted);
   --mc-red: var(--color-danger);
@@ -80,7 +82,7 @@ html:has(.walk-shell), body:has(.walk-shell), body:has(.walk-shell) #root { widt
 .walk-head { display: flex; align-items: center; gap: 8px; }
 .walk-head strong { flex: 1; color: var(--color-accent-hover); font-size: 1rem; }
 .walk-progress { color: var(--color-text-muted); font-size: .74rem; white-space: nowrap; }
-.walk-close { -webkit-app-region: no-drag; padding: 2px 7px; color: var(--color-accent-subtle); background: transparent; border: 1px solid var(--color-text-muted); border-radius: var(--radius-md); cursor: pointer; }
+.walk-close { -webkit-app-region: no-drag; padding: 2px 7px; color: var(--color-text-muted); background: transparent; border: 1px solid var(--color-text-muted); border-radius: var(--radius-md); cursor: pointer; }
 .walk-say { flex: 1; margin: 0; overflow-y: auto; font: 1.08rem/1.65 var(--font-family-sans); user-select: text; -webkit-user-select: text; }
 .walk-heads { margin: 0; padding: 8px 10px; color: var(--color-warning); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); font-size: .84rem; }
 .walk-actions { display: flex; gap: 8px; }
@@ -123,7 +125,7 @@ html:has(.okgo-shell), body:has(.okgo-shell), body:has(.okgo-shell) #root { widt
 .okgo-shell.failed .okgo-button { background: var(--color-danger); color: var(--color-text); font-size: 30px; }
 @keyframes okgo-tick { from { transform: scale(1); } to { transform: scale(1.06); } }
 /* In the gutter beside the button, never on top of it. */
-.okgo-close { -webkit-app-region: no-drag; position: absolute; top: 50%; right: 11px; transform: translateY(-50%); padding: 2px 5px; color: var(--color-accent-subtle); background: transparent; border: 1px solid var(--color-text-muted); border-radius: var(--radius-md); font-size: .68rem; line-height: 1; cursor: pointer; }
+.okgo-close { -webkit-app-region: no-drag; position: absolute; top: 50%; right: 11px; transform: translateY(-50%); padding: 2px 5px; color: var(--color-text-muted); background: transparent; border: 1px solid var(--color-text-muted); border-radius: var(--radius-md); font-size: .68rem; line-height: 1; cursor: pointer; }
 
 /* The grip: three marks along the bottom saying this bar can be dragged. */
 .voice-floater .okgo-grip, .voice-grip { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); width: 34px; height: 3px; border-radius: var(--radius-md); background: var(--color-text-muted); box-shadow: none; pointer-events: none; }
@@ -181,7 +183,7 @@ html:has(.okgo-shell), body:has(.okgo-shell), body:has(.okgo-shell) #root { widt
 .chat-composer textarea { flex: 1; resize: none; padding: var(--space-3) var(--space-4); color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .chat-note { margin: 0 0 var(--space-4); padding: 0 var(--space-5); color: var(--color-text-muted); font-size: var(--font-caption-size); }
 @media (max-width: 760px) { .chat-body { grid-template-columns: 1fr; } }
-.comment-delete { align-self: flex-start; margin-top: var(--space-3); color: var(--color-accent-subtle); }
+.comment-delete { align-self: flex-start; margin-top: var(--space-3); color: var(--color-text-muted); }
 .comment-delete:hover { color: var(--color-danger); }
 .read-mode-toggle { display: flex; gap: var(--space-3); justify-content: center; margin: var(--space-3) 0 var(--space-5); }
 .read-mode-toggle button { padding: var(--space-3) var(--space-5); color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); cursor: pointer; font-weight: var(--font-weight-semibold); }
@@ -235,7 +237,7 @@ html:has(.okgo-shell), body:has(.okgo-shell), body:has(.okgo-shell) #root { widt
 .talk-launch strong, .talk-launch small { display: block; }
 .talk-launch strong { margin-bottom: var(--space-3); font: 600 var(--font-h2-size) var(--font-family-sans); text-transform: none }
 .talk-launch small { color: var(--color-text); }
-.talk-icon { display: grid; place-items: center; width: 60px; height: 60px; color: var(--color-accent-subtle); background: var(--color-text); border-radius: 50%; font-size: var(--font-h2-size); box-shadow: none; }
+.talk-icon { display: grid; place-items: center; width: 60px; height: 60px; color: var(--color-text-muted); background: var(--color-text); border-radius: 50%; font-size: var(--font-h2-size); box-shadow: none; }
 .copy-card { min-height: 118px; display: grid; grid-template-columns: 58px 1fr auto; align-items: center; text-align: left; gap: var(--space-5); padding: var(--space-6); color: var(--color-text); background: var(--color-surface-2); border: 1px solid var(--color-border); border-radius: var(--radius-lg); box-shadow: none; }
 .copy-card:hover { border-color: var(--color-accent); transform: translateY(-1px); }
 .copy-card strong, .copy-card small { display: block; }
@@ -258,7 +260,7 @@ html:has(.okgo-shell), body:has(.okgo-shell), body:has(.okgo-shell) #root { widt
 .progress-track { width: min(480px, 90%); height: 7px; margin: var(--space-6) auto var(--space-3); overflow: hidden; background: var(--color-border); border-radius: var(--radius-sm); }
 .progress-track span { display: block; height: 100%; background: var(--color-warning); transition: width .2s; }
 .progress-label { color: var(--color-text-muted); font-size: var(--font-body-size); }
-.reading-card { min-height: 300px; display: flex; flex-direction: column; justify-content: center; gap: 22px; padding: 36px clamp(25px, 7vw, 80px); background: var(--color-text); color: var(--color-border); border-radius: var(--radius-lg); box-shadow: none; }
+.reading-card { min-height: 300px; display: flex; flex-direction: column; justify-content: center; gap: 22px; padding: 36px clamp(25px, 7vw, 80px); background: var(--paper); color: var(--paper-ink); border-radius: var(--radius-lg); box-shadow: none; }
 .reading-card:not(.word-faithful):not(.page-exact-card) p { margin: 0; font: 1rem/1.7 Georgia, "Times New Roman", serif; text-align: justify; hyphens: auto; }
 .reading-card .context { color: var(--color-text-muted); }
 .reading-card .current-sentence { padding: 3px 8px; margin: 0 -8px; background: var(--color-accent); border-left: 3px solid var(--color-accent-subtle); border-radius: var(--radius-md); font-size: 1rem; }
@@ -421,13 +423,13 @@ html:has(.okgo-shell), body:has(.okgo-shell), body:has(.okgo-shell) #root { widt
 .next-step { margin: var(--space-6) 0; padding: var(--space-5); background: var(--color-text); border-radius: var(--radius-lg); line-height: 1.6; }
 kbd { padding: var(--space-1) var(--space-3); color: var(--color-border); background: var(--color-text); border: 1px solid var(--color-accent); border-radius: var(--radius-sm); box-shadow: none; }
 .playback-grid { display: grid !important; grid-template-columns: repeat(3, 1fr); gap: var(--space-4) !important; }
-.speed-label { margin-top: var(--space-5) !important; color: var(--color-accent-subtle); font: 600 var(--font-body-size)/1.3 var(--font-family-sans) !important; text-align: center; }
+.speed-label { margin-top: var(--space-5) !important; color: var(--color-text-muted); font: 600 var(--font-body-size)/1.3 var(--font-family-sans) !important; text-align: center; }
 .companion-shell { width: 100%; height: 100vh; min-height: 0; padding: var(--space-2); overflow: hidden; }
 .companion-topbar { height: 22px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding-bottom: var(--space-2); border-bottom: 1px solid var(--color-border); font-size: var(--font-caption-size); }
 .companion-topbar button { padding: var(--space-1) var(--space-2); border-radius: var(--radius-md); font-size: var(--font-caption-size); }
 .companion-topbar strong { color: var(--color-warning); }
 .companion-topbar .connected { color: var(--color-success); }
-.companion-topbar .not-connected { color: var(--color-accent-subtle); }
+.companion-topbar .not-connected { color: var(--color-text-muted); }
 .companion-idle { padding: var(--space-7) 0 var(--space-3); text-align: center; }
 .companion-idle h1, .companion-card h1 { margin: var(--space-3) 0 var(--space-5); font: 600 var(--font-display-size)/1 var(--font-family-sans); text-transform: none }
 .companion-idle > p:last-child { color: var(--color-text-muted); line-height: 1.5; }
@@ -437,8 +439,8 @@ kbd { padding: var(--space-1) var(--space-3); color: var(--color-border); backgr
 .companion-card textarea { width: 100%; padding: var(--space-4); color: var(--color-border); background: var(--color-text); border: 1px solid var(--color-accent); border-radius: var(--radius-md); line-height: 1.45; resize: vertical; }
 .small-pulse { width: 48px; height: 48px; border-width: 10px; margin-bottom: var(--space-4); }
 .countdown { display: flex; align-items: baseline; justify-content: center; gap: var(--space-3); margin: var(--space-5) 0 var(--space-4); }
-.countdown strong { color: var(--color-accent-subtle); font-size: var(--font-display-size); }
-.countdown span { color: var(--color-accent-subtle); }
+.countdown strong { color: var(--color-text-muted); font-size: var(--font-display-size); }
+.countdown span { color: var(--color-text-muted); }
 .add-five-button { width: 100%; min-height: 68px; margin-bottom: var(--space-4); color: var(--color-surface-2); background: var(--color-warning); border: 2px solid var(--color-accent-subtle); border-radius: var(--radius-md); font-weight: var(--font-weight-semibold); font-size: var(--font-h3-size); }
 .two-buttons, .voice-controls { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 .two-buttons button, .voice-controls button, .waiting-card button { min-height: 48px; padding: var(--space-3); color: var(--color-border); background: var(--color-text); border: 1px solid var(--color-accent); border-radius: var(--radius-md); font-weight: var(--font-weight-semibold); }
@@ -446,7 +448,7 @@ kbd { padding: var(--space-1) var(--space-3); color: var(--color-border); backgr
 .waiting-card > p, .response-card > p { max-height: 180px; overflow-y: auto; text-align: left; line-height: 1.5; }
 .waiting-spinner { width: 45px; height: 45px; margin: var(--space-2) auto var(--space-5); border: 6px solid var(--color-accent); border-top-color: var(--color-accent-subtle); border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.companion-card small { display: block; margin-top: var(--space-4); color: var(--color-accent-subtle); }
+.companion-card small { display: block; margin-top: var(--space-4); color: var(--color-text-muted); }
 .companion-status { margin-top: var(--space-2); padding: var(--space-2) var(--space-2); font-size: var(--font-caption-size); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .companion-state { height: 42px; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: var(--space-3); margin-top: var(--space-2); padding: var(--space-2); color: var(--color-border); background: var(--color-text); border-radius: var(--radius-lg); text-align: center; font-size: var(--font-caption-size); }
 .companion-state > strong { margin: 0; font: 600 var(--font-body-size) var(--font-family-sans); text-transform: none }
@@ -519,7 +521,7 @@ kbd { padding: var(--space-1) var(--space-3); color: var(--color-border); backgr
 .group-toggle span { color: var(--mc-muted); font-size: var(--font-body-size); margin-right: var(--space-1); }
 .group-toggle button { padding: var(--space-3) var(--space-5); color: var(--mc-white); background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); cursor: pointer; }
 .group-toggle button.active { color: var(--color-on-accent); background: var(--mc-green); border-color: var(--mc-green); font-weight: var(--font-weight-semibold); }
-.explorer-error { color: var(--color-accent-subtle); }
+.explorer-error { color: var(--color-text-muted); }
 .explorer-body { display: grid; grid-template-columns: minmax(280px, 360px) 1fr; gap: var(--space-5); flex: 1; min-height: 0; }
 /* The scrollbar sits against the edge, not an inch inside it — the old
    padding bought nothing and cost a strip of width down the whole list. */
@@ -620,7 +622,7 @@ kbd { padding: var(--space-1) var(--space-3); color: var(--color-border); backgr
 .brain-entity.kind-location .brain-find { border-left-color: var(--color-accent-hover); }
 .brain-entity.kind-object .brain-find { border-left-color: var(--color-warning); }
 @media (max-width: 760px) { .explorer-body { grid-template-columns: 1fr; } .explorer-tabs { flex-wrap: wrap; } .explorer-tabs .ask-anything { margin-left: 0; flex-basis: 100%; order: 5; } }
-.voice-floater .close-control { color: var(--color-accent-subtle); }
+.voice-floater .close-control { color: var(--color-text-muted); }
 .voice-floater .close-control:not(:disabled):hover { color: var(--color-text); border-color: var(--color-danger); box-shadow: none; }
 .voice-wave { width: 38px; height: 23px; display: flex; align-items: center; justify-content: center; gap: var(--space-1); border-left: 1px solid var(--color-text-muted); border-right: 1px solid var(--color-text-muted); }
 .voice-wave i { width: 3px; height: 8px; display: block; background: var(--color-accent); border-radius: var(--radius-sm); opacity: .48; }
@@ -674,16 +676,16 @@ button.text-button.mode-back:hover { color: var(--color-on-accent); background: 
 .recording-card { text-align: center; }
 .recording-pulse { width: 68px; height: 68px; margin: 0 auto var(--space-6); background: var(--color-accent-subtle); border: 14px solid var(--color-accent-subtle); border-radius: 50%; animation: pulse 1.7s infinite; }
 @keyframes pulse { 50% { box-shadow: none; } }
-.recording-card > strong { font-size: var(--font-h2-size); color: var(--color-accent-subtle); }
-.recording-card > p { min-height: 48px; color: var(--color-accent-subtle); }
+.recording-card > strong { font-size: var(--font-h2-size); color: var(--color-text-muted); }
+.recording-card > p { min-height: 48px; color: var(--color-text-muted); }
 .silence-time { display: grid; grid-template-columns: 1fr auto; gap: var(--space-2) var(--space-5); align-items: baseline; margin: var(--space-6) auto; max-width: 440px; padding: var(--space-5); text-align: left; background: var(--color-text); border-radius: var(--radius-sm); }
 .silence-time strong { text-align: right; }
-.silence-time small { grid-column: 1 / -1; color: var(--color-accent-subtle); }
+.silence-time small { grid-column: 1 / -1; color: var(--color-text-muted); }
 .comment-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); margin-top: var(--space-6); }
 .comment-actions button { min-height: 62px; border-radius: var(--radius-md); font-weight: var(--font-weight-semibold); }
 .add-time, .discard { color: var(--color-border); background: var(--color-text); border: 1px solid var(--color-accent); }
 .finish { color: var(--color-text); background: var(--color-accent-subtle); border: 1px solid var(--color-accent-subtle); }
-.discard-link { margin-top: var(--space-5); padding: var(--space-3); color: var(--color-accent-subtle); background: transparent; border: 0; text-decoration: underline; }
+.discard-link { margin-top: var(--space-5); padding: var(--space-3); color: var(--color-text-muted); background: transparent; border: 0; text-decoration: underline; }
 .confirmation-card label { display: grid; gap: var(--space-3); margin-bottom: var(--space-6); font-weight: var(--font-weight-semibold); }
 .confirmation-card textarea, .confirmation-card select { width: 100%; padding: var(--space-5); color: var(--color-border); background: var(--color-text); border: 1px solid var(--color-accent); border-radius: var(--radius-md); line-height: 1.5; }
 .confirmation-card audio { width: 100%; margin-top: var(--space-2); }
@@ -725,8 +727,8 @@ button.text-button.mode-back:hover { color: var(--color-on-accent); background: 
 .saved-comment blockquote { color: var(--color-text-muted); border-left-color: var(--color-border-strong); }
 .progress-track { background: var(--color-border); }
 .progress-track span { background: var(--mc-green); box-shadow: none; }
-.reading-card, .recording-card, .confirmation-card, .talk-recording, .thinking-card, .talk-review, .answer-card, .talk-setup, .companion-card, .companion-state { color: var(--color-on-accent); background: var(--color-text); }
-.reading-card .current-sentence { background: var(--color-text); border-left-color: var(--color-border-strong); }
+.reading-card, .recording-card, .confirmation-card, .talk-recording, .thinking-card, .talk-review, .answer-card, .talk-setup, .companion-card, .companion-state { color: var(--paper-ink); background: var(--paper); }
+.reading-card .current-sentence { background: var(--paper); border-left-color: var(--color-border-strong); }
 .control.secondary { background: var(--color-surface); border-color: var(--color-border-strong); }
 .control.comment, .finish, .talk-recording > button, .talk-setup > button, .talk-review .send-talk, .answer-card .send-talk, .companion-actions .send-talk { color: var(--color-on-accent); background: var(--mc-green); border-color: var(--mc-green); }
 .recording-pulse { background: var(--mc-green); border-color: var(--color-accent-hover); }
@@ -988,7 +990,7 @@ button.danger:disabled { opacity: .45; cursor: default; filter: none; }
    looking like plain app text. */
 .reading-card.page-exact-card { display: block; max-height: none; min-height: 0; padding: 0; background: transparent; box-shadow: none; }
 .page-exact { display: flex; flex-direction: column; align-items: center; gap: 18px; width: 100%; }
-.page-sheet { position: relative; flex: none; background: var(--color-text); box-shadow: none; }
+.page-sheet { position: relative; flex: none; background: var(--paper); box-shadow: none; }
 .page-sheet canvas { display: block; }
 /* The line the voice is on. Translucent so the words stay readable through
    it, and never on top of them. */
@@ -1145,16 +1147,16 @@ button.text-button.mode-back, .topbar .text-button, .explorer-tabs > button, .gr
 .read-mode-toggle button:hover, .reaction-row button:hover, .request-dismiss:hover, .log-toggle:hover {
   background: var(--color-surface-2) !important; border-color: var(--color-text-muted) !important; box-shadow: none !important;
 }
-/* The ONE solid primary on a screen: indigo fill, dark text, weight 600. */
+/* The ONE solid primary on a screen: highlight fill (blue on dark, sun yellow on light), weight 600. */
 .primary, .control.primary, .form-actions .primary, .okgo-button, .send-talk, .finish, .control.comment,
 .share-actions .primary, .code-actions .primary, .reader-floater .floater-primary {
-  background: var(--color-accent) !important; color: var(--color-on-accent) !important; border: 1px solid var(--color-accent) !important;
+  background: var(--color-highlight) !important; color: var(--color-on-highlight) !important; border: 1px solid var(--color-highlight) !important;
   border-radius: var(--radius-md) !important; box-shadow: none !important; text-shadow: none !important;
   text-transform: none; letter-spacing: 0; font-family: var(--font-family-sans); font-weight: var(--font-weight-semibold);
 }
 .primary:hover, .control.primary:hover, .form-actions .primary:hover, .okgo-button:hover, .send-talk:hover, .finish:hover,
 .control.comment:hover, .share-actions .primary:hover, .code-actions .primary:hover, .reader-floater .floater-primary:hover {
-  background: var(--color-accent-hover) !important; border-color: var(--color-accent-hover) !important; box-shadow: none !important;
+  background: var(--color-highlight-hover) !important; border-color: var(--color-highlight-hover) !important; box-shadow: none !important;
 }
 /* Danger = secondary with red words; a solid red fill is only for the step that IS the delete. */
 button.danger, .danger-button { background: var(--color-surface) !important; color: var(--color-danger) !important; border: 1px solid var(--color-border-strong) !important; }
@@ -1233,7 +1235,7 @@ button:not([class]) {
 }
 button:not([class]):hover { background: var(--color-surface-2); border-color: var(--color-text-muted); }
 /* The reading page is the book itself: it stays a light paper page (as before), only re-toned to the kit neutrals. */
-.reading-card .context { color: var(--color-border-strong); }
+.reading-card .context { color: color-mix(in srgb, var(--paper-ink) 70%, var(--paper)); }
 /* Comment recording / companion panels are app chrome, not the page: dark surfaces with light text. */
 .recording-card, .confirmation-card, .talk-recording, .thinking-card, .talk-review, .answer-card, .talk-setup,
 .companion-card, .companion-state {
@@ -1243,3 +1245,18 @@ button:not([class]):hover { background: var(--color-surface-2); border-color: va
 .check-setting { flex-direction: row !important; justify-content: flex-start !important; text-align: left; }
 .walk-heads h1, .walk-heads h2, .walk-shell h1, .walk-shell h2 { color: var(--color-text) !important; }
 .walk-list button { padding: var(--space-3) var(--space-4) !important; }
+
+/* Light / Dark / System (kit 1.2): the card in Settings, and the toggle beside Settings on Home. */
+.appearance-card { margin: var(--space-5) 0; padding: var(--space-5); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
+.appearance-card h2 { margin: 0 0 var(--space-3); font-size: var(--font-h3-size); }
+/* A plain button in this file gets a frame of its own; inside the switch the pill is the frame. */
+[data-mc-theme-switch] button:not([class]) { border: 0; border-radius: var(--radius-full); background: transparent; color: var(--color-text-muted); }
+[data-mc-theme-switch] button:not([class]):hover { background: var(--color-surface-2); color: var(--color-text); }
+[data-mc-theme-switch] button:not([class])[aria-pressed="true"] { background: var(--color-accent-subtle); color: var(--color-accent); }
+.okgo-close { color: var(--color-on-highlight); border-color: var(--color-on-highlight); }
+/* A window loading its file shows grey blocks shaped like text, after 150 ms (App Standard 3, the kit's .skel). */
+.skel { display: grid; gap: var(--space-4); margin-top: var(--space-5); animation: skel-show 0s linear 150ms both; }
+.skel-line { display: block; height: var(--space-4); border-radius: var(--radius-sm); background: var(--color-surface-2); }
+.skel .w90 { width: 90%; } .skel .w75 { width: 75%; } .skel .w60 { width: 60%; }
+@keyframes skel-show { from { visibility: hidden; } to { visibility: visible; } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

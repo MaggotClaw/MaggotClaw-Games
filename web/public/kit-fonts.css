@@ -9,6 +9,9 @@
  * Files are unmodified from the official GitHub releases. Keep each OFL.txt beside its
  * files and list both fonts in the third-party notices (decision D18).
  *
+ * Bricolage Grotesque (variable: weight 200-800, width 75-100; Latin subset; kit 1.1, 2026-11-02)
+ *   (c) 2022 The Bricolage Grotesque Project Authors, SIL OFL 1.1 -> Bricolage-OFL.txt
+ *
  * Web Instar copy: flat file names, because its server only serves top-level files from public/.
  * The family names match the stacks in ../tokens.css (--font-family-sans, --font-family-mono). */
 
@@ -47,4 +50,13 @@
   font-weight: 600;
   font-display: swap;
   src: url("JetBrainsMono-SemiBold.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Bricolage Grotesque";
+  font-style: normal;
+  font-weight: 200 800;
+  font-stretch: 75% 100%;
+  font-display: swap;
+  src: url("BricolageGrotesque.woff2") format("woff2");
 }

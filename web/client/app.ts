@@ -70,6 +70,7 @@ function frame(title: string, ...content: Child[]) {
     isOwner() && h("a", { href: "#/people" }, "People", me.waitingRequests ? h("span", { class: "chip badge", title: "access requests waiting" }, String(me.waitingRequests)) : null),
     isOwner() && h("a", { href: "#/log" }, "Log"),
     h("span", { class: "who" }, `${me.person.name} // ${me.person.role}`),
+    h("button", { "data-mc-theme-toggle": "" }),
     h("button", { class: "ghost", onclick: async () => { await api("/api/logout", { body: {} }); location.href = "/"; } }, "Sign out")
   ) : null;
   app.replaceChildren(
@@ -79,6 +80,16 @@ function frame(title: string, ...content: Child[]) {
     h("main", { class: "page" }, h("h1", {}, title), ...content),
     h("footer", { class: "foot" }, `Web Instar ${me.version} · MaggotClaw Games · the book is the author's work - please don't share it`)
   );
+  (window as unknown as { MCTheme?: { mount(): void } }).MCTheme?.mount();
+}
+
+const appearance = () => h("section", { class: "card appearance" }, h("h2", {}, "Appearance"), h("div", { "data-mc-theme-switch": "" }));
+
+// A page loading its content shows grey blocks shaped like it, after 150 ms (App Standard 3).
+function skeleton() {
+  return h("div", { class: "skel" },
+    h("span", { class: "skel-line w90" }), h("span", { class: "skel-line w75" }), h("span", { class: "skel-block" }),
+    h("span", { class: "sr-only" }, "Loading"));
 }
 
 function errorBox(err: unknown) {
@@ -152,7 +163,7 @@ function requestPage() {
 }
 
 async function invitation(code: string) {
-  frame("Invitation", h("p", { class: "muted" }, "Checking..."));
+  frame("Invitation", skeleton());
   try {
     const r = await api<{ ok: boolean; problem?: string; name?: string; role?: Role; mcg?: boolean }>("/api/invite/check", { body: { code } });
     if (!r.ok) return frame("Invitation", h("div", { class: "card warn" }, r.problem ?? "Not valid."));
@@ -175,7 +186,7 @@ async function invitation(code: string) {
 // ---- chapters -------------------------------------------------------------------------------
 
 async function chapters() {
-  frame("Chapters", h("p", { class: "muted" }, "Loading..."));
+  frame("Chapters", skeleton());
   try {
     const [list, status] = await Promise.all([
       api<Chapter[]>("/api/chapters"),
@@ -197,8 +208,9 @@ async function chapters() {
     frame("Chapters",
       isOwner() && me.waitingRequests ? h("div", { class: "card request" }, `${me.waitingRequests} ${me.waitingRequests === 1 ? "person is" : "people are"} asking to be let in. `, h("a", { href: "#/people" }, "See the requests")) : null,
       isEditor() && h("p", { class: "muted" }, `Book last sent up from the author's PC: ${status.lastSyncAt ? when(Date.parse(status.lastSyncAt)) : "never"}.${status.waitingChanges ? ` ${status.waitingChanges} proposed change(s) waiting.` : ""}`),
-      list.length ? h("div", { class: "grid" }, ...cards) : h("div", { class: "card" }, "No chapter is ready to read yet."));
-  } catch (err) { frame("Chapters", errorBox(err)); }
+      list.length ? h("div", { class: "grid" }, ...cards) : h("div", { class: "card" }, "No chapter is ready to read yet."),
+      appearance());
+  } catch (err) { frame("Chapters", errorBox(err), appearance()); }
 }
 
 // ---- read-aloud (the browser's own voices; nothing leaves the device) ------------------------
@@ -239,7 +251,7 @@ const speech = (() => {
 })();
 
 async function read(n: number, part: string, segment: string | null) {
-  frame(`Chapter ${n}`, h("p", { class: "muted" }, "Loading..."));
+  frame(`Chapter ${n}`, skeleton());
   let doc: ChapterText;
   try {
     doc = await api<ChapterText>(`/api/chapters/${n}?part=${encodeURIComponent(part)}${segment ? `&segment=${encodeURIComponent(segment)}` : ""}`);
@@ -344,7 +356,7 @@ async function read(n: number, part: string, segment: string | null) {
 // ---- the editor: check out, write, propose (never over the master) ---------------------------
 
 async function edit(n: number, part: string, segment: string | null) {
-  frame(`Work on chapter ${n}`, h("p", { class: "muted" }, "Loading..."));
+  frame(`Work on chapter ${n}`, skeleton());
   const parts = await api<Chapter[]>("/api/chapters").then((l) => l.find((c) => c.chapter === n)).catch(() => undefined);
   // Not every chapter has every kind of file (chapter 2 has a blueprint and
   // segments but no draft): fall back to the first one it does have.
@@ -421,7 +433,7 @@ async function edit(n: number, part: string, segment: string | null) {
 // ---- the Codex ---------------------------------------------------------------------------
 
 async function codexList() {
-  frame("Codex", h("p", { class: "muted" }, "Loading..."));
+  frame("Codex", skeleton());
   try {
     const list = await api<Array<{ key: string; number: number | null; title: string; version: string | null }>>("/api/codex");
     frame("Codex", h("p", { class: "muted" }, "The book's bible - newest version of each document."),
@@ -458,7 +470,7 @@ function diff(a: string, b: string): Array<{ kind: "same" | "del" | "add"; text:
 }
 
 async function review() {
-  frame("Review", h("p", { class: "muted" }, "Loading..."));
+  frame("Review", skeleton());
   try {
     const [waiting, done, comments] = await Promise.all([
       api<Proposal[]>("/api/proposals?status=waiting"),
@@ -496,7 +508,7 @@ async function review() {
 // justMade: a link or token the server will never show again, kept on screen
 // across the reload of the lists.
 async function people(justMade?: { label: string; secret: string }) {
-  frame("People", h("p", { class: "muted" }, "Loading..."));
+  frame("People", skeleton());
   try {
     const [d, rq] = await Promise.all([
       api<{ people: Array<{ id: string; name: string; role: Role; linked: boolean; lastSeenAt: number | null }>; invites: Array<{ id: string; name: string; role: Role; expiresAt: number }>; tokens: Array<{ id: string; name: string; kind: string; requests?: boolean; lastUsedAt: number | null }>; waitingRequests?: number }>("/api/people"),

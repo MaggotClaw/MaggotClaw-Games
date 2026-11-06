@@ -1,4 +1,4 @@
-/* Web Instar - the MaggotClaw design kit look (dark), 2026-10-25: the dark side of the IMAGO redesign, same as
+/* Web Instar - the MaggotClaw design kit look, light and dark (kit 1.2, opens light: it is a website), same as
    the desktop program's src/styles.css, CraftCommand, Qin and Tether. Values come from kit-tokens.css (copied
    from D:\Programing\_maggotclaw-design-kit\web\tokens.css) and kit-fonts.css (self-hosted Inter + JetBrains
    Mono). Borders instead of shadows or glows; 4px spacing; radii 4/6/8/12; weights 400/500/600; sentence case;
@@ -11,7 +11,6 @@
   --hover: var(--color-surface-2);
   --mono: var(--font-family-mono); --disp: var(--font-family-sans);
   --read: Georgia, 'Times New Roman', serif;
-  color-scheme: dark;
   font-family: var(--font-family-sans); font-size: var(--font-body-lg-size); line-height: var(--font-body-lg-line);
   font-weight: var(--font-weight-regular); color: var(--color-text); background: var(--color-bg);
 }
@@ -60,7 +59,7 @@ b, strong { font-weight: var(--font-weight-semibold); }
 .chip.system { color: var(--color-text-subtle); }
 
 button, .button, select, input, textarea { font: inherit; font-family: var(--font-family-sans); }
-/* buttons: secondary by default; ONE solid indigo .primary per screen; .ghost = text only */
+/* buttons: secondary by default; ONE solid .primary per screen (highlight: blue on dark, sun yellow on light); .ghost = text only */
 button, .button {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-3); cursor: pointer; text-decoration: none;
   min-height: var(--control-h-sm); padding: 0 var(--control-pad-sm); font-size: var(--font-label-size); line-height: var(--font-label-line);
@@ -68,8 +67,8 @@ button, .button {
   border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); box-shadow: none;
 }
 button:hover, .button:hover { background: var(--color-surface-2); border-color: var(--color-text-muted); }
-.primary { background: var(--color-accent); color: var(--color-on-accent); border-color: var(--color-accent); font-weight: var(--font-weight-semibold); }
-.primary:hover { background: var(--color-accent-hover); border-color: var(--color-accent-hover); }
+.primary { background: var(--color-highlight); color: var(--color-on-highlight); border-color: var(--color-highlight); font-weight: var(--font-weight-semibold); }
+.primary:hover { background: var(--color-highlight-hover); border-color: var(--color-highlight-hover); }
 .ghost { background: transparent; color: var(--color-text-muted); border-color: transparent; }
 .ghost:hover { background: var(--color-surface-2); color: var(--color-text); border-color: transparent; }
 button:disabled { background: var(--color-surface-2); color: var(--color-text-subtle); border-color: var(--color-border); cursor: not-allowed; }
@@ -148,3 +147,17 @@ select { max-width: 100%; text-overflow: ellipsis; }   /* voice names can be ver
 .card.request .note { white-space: pre-wrap; border-left: 2px solid var(--color-border); padding-left: var(--space-4); }
 /* a waiting request sits inside the People card: a raised row, not a second card frame */
 .card .card.request { background: var(--color-surface-2); border-color: var(--color-border); }
+
+/* Appearance card and the top-bar theme toggle (kit 1.2). */
+.nav [data-mc-theme-toggle] { margin-left: var(--space-3); }
+.appearance { margin-top: var(--space-5); }
+.appearance h2 { margin-bottom: var(--space-3); }
+
+/* Loading: grey blocks shaped like what is coming, shown after 150 ms (App Standard 3, the kit's .skel). */
+.skel { display: grid; gap: var(--space-4); animation: skel-show 0s linear 150ms both; }
+.skel-line, .skel-block { display: block; border-radius: var(--radius-sm); background: var(--color-surface-2); }
+.skel-line { height: var(--space-4); }
+.skel-block { height: 96px; border-radius: var(--radius-md); }
+.skel .w90 { width: 90%; } .skel .w75 { width: 75%; } .skel .w60 { width: 60%; }
+@keyframes skel-show { from { visibility: hidden; } to { visibility: visible; } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

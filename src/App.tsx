@@ -18,6 +18,7 @@ import { listenForNativeSpeech, NativeTranscriptAssembler, startNativeDictation,
 import { parseDoc, type ParsedDoc, type ProjectDocument } from "./projectDocs";
 import { invoke } from "@tauri-apps/api/core";
 import { UpdateChecker } from "./UpdateChecker";
+import { ThemeSwitch, ThemeToggle } from "./theme";
 import { ChatScreen } from "./ChatScreen";
 import { getDiscordName, setDiscordName, getRequestWebhook, setRequestWebhook, isDiscordWebhook, requestAnnouncement, sendRequestToDiscord, fetchDiscordRequests, postUnlockToDiscord, postUnlockDecline, postRoleGrant, fetchRoleGrants, markMessageHandled, discordReadingConfigured, getBotToken, setBotToken, getRequestsChannelId, setRequestsChannelId, getRelayChannelId, setRelayChannelId, messagingConnected, type DiscordRequestMessage } from "./discordLink";
 import { checkProjectSync, syncNote } from "./startupSync";
@@ -1546,6 +1547,7 @@ export function App() {
       <section className="home-toolbar">
         <button className="pill-button chip" onClick={() => openSettingsFrom("home")}>Settings</button>
         <button className="pill-button chip" onClick={() => setScreen("directions")}>Directions</button>
+        <ThemeToggle />
         {/* The switch stays on the real owner's authority, never the borrowed
             one — otherwise looking through a reader's eyes takes away the very
             control needed to stop looking, and only a restart gets you out. */}
@@ -2573,7 +2575,7 @@ function Profile({ initial, role, onContinue, onCancel }: { initial: string; rol
 // One project file in its own window: full text (or Word formatting), with
 // read-highlighted-aloud. Several of these can be open side by side.
 function FileWindow({ relative }: { relative: string }) {
-  const [text, setText] = useState("Opening…");
+  const [text, setText] = useState<string | null>(null);
   const [html, setHtml] = useState<string | null>(null);
   useEffect(() => {
     void (async () => {
@@ -2602,7 +2604,8 @@ function FileWindow({ relative }: { relative: string }) {
       <span className="eyebrow">{name}</span>
       <ReadSelectionButton />
     </header>
-    {html ? <div className="doc-word" dangerouslySetInnerHTML={{ __html: html }} /> : <pre className="file-text">{text}</pre>}
+    {html ? <div className="doc-word" dangerouslySetInnerHTML={{ __html: html }} /> : text !== null ? <pre className="file-text">{text}</pre>
+      : <div className="skel" aria-busy="true"><span className="skel-line w90" /><span className="skel-line w75" /><span className="skel-line w90" /><span className="skel-line w60" /><span className="sr-only">Loading</span></div>}
   </main>;
 }
 
@@ -3524,6 +3527,7 @@ function Settings({ initial, voiceOnly, onSave, onCancel, onRequestAccess, onEnt
       <button className="who-chip" onClick={onProfile} title="Your profile">{profile} · {roleLabel(profileRole(profile))}</button>
     </header>
     <p>Saved for {profile} on this computer when you press Save.</p>
+    <section className="appearance-card"><h2>Appearance</h2><ThemeSwitch /></section>
     {voiceOnly && <>
     <p className="eyebrow">Voice Companion</p>
     <label>Talk to<select value={voice.target} onChange={(event) => updateVoice({ target: event.target.value as VoiceSettings["target"] })}>          <option value="claude">Claude</option><option value="chatgpt">ChatGPT</option><option value="codex">Codex</option><option value="antigravity">Antigravity IDE</option><option value="current">Current Window</option><option value="focused">Focused box</option></select></label>

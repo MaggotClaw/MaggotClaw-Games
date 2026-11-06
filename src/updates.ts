@@ -130,7 +130,7 @@ export type UpdateResult =
   // author sends people so they can install the app in the first place, and it
   // used to come from the GitHub release page, which no longer exists for a
   // private repository.
-  | { state: "current"; current: string; downloadUrl?: string }
+  | { state: "current"; current: string; latest?: string; downloadUrl?: string }
   | { state: "available"; info: UpdateInfo }
   | { state: "unconfigured" }
   | { state: "error"; message: string };
@@ -160,6 +160,16 @@ export function isNewer(latest: string, current: string): boolean {
   return compareVersions(stripV(latest), stripV(current)) > 0;
 }
 
+// The words beside the current version, for every state: the latest version is
+// always named, and when it cannot be known the reason is, never a blank.
+export function latestLine(result: UpdateResult | null, busy: boolean): string {
+  if (busy || !result) return "Latest version: checking…";
+  if (result.state === "available") return `Latest version: ${result.info.version}`;
+  if (result.state === "current") return `Latest version: ${result.latest ?? result.current}`;
+  if (result.state === "unconfigured") return "Latest version: unknown, no update source is set";
+  return "Latest version: unknown, the update file could not be reached";
+}
+
 export async function checkForUpdates(current: string): Promise<UpdateResult> {
   const manifestUrl = getUpdateManifestUrl();
   const repo = getUpdateRepo();
@@ -183,7 +193,7 @@ export async function checkForUpdates(current: string): Promise<UpdateResult> {
         };
         return isNewer(info.version, current)
           ? { state: "available", info }
-          : { state: "current", current, downloadUrl: manifest.installerUrl };
+          : { state: "current", current, latest: info.version, downloadUrl: manifest.installerUrl };
       }
       firstProblem = "The update file could not be read.";
     } catch (error) {
@@ -196,7 +206,7 @@ export async function checkForUpdates(current: string): Promise<UpdateResult> {
     try {
       const json = await invoke<ReleaseJson>("fetch_latest_release", { repo });
       const info = parseLatestRelease(json);
-      return isNewer(info.version, current) ? { state: "available", info } : { state: "current", current };
+      return isNewer(info.version, current) ? { state: "available", info } : { state: "current", current, latest: info.version };
     } catch (error) {
       const second = error instanceof Error ? error.message : "The update check could not be completed.";
       return { state: "error", message: firstProblem || second };
