@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "build:dictation": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-dictation.ps1",
     "desktop:dev": "npm run build:dictation && tauri dev",
-    "desktop:build": "tauri build",
+    "desktop:build": "node scripts/desktop-build.mjs",
     "test": "vitest run",
     "check": "tsc -b",
     "door": "node --no-warnings door/server.ts",
