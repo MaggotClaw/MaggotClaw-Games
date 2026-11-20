@@ -63,12 +63,6 @@ export function recordJoin(appName: string, discordName: string, role?: ProjectR
   return next;
 }
 
-export function setContactRole(name: string, role: ProjectRole): Contact[] {
-  const next = loadContacts().map((c) => tidy(c.name) === tidy(name) ? { ...c, role } : c);
-  save(next);
-  return next;
-}
-
 // Direct-message targets for the sidebar: management-level contacts appear for
 // everyone; the owner sees every contact.
 export function directMessageTargets(list: Contact[], viewerIsOwner: boolean, viewerName: string): Contact[] {

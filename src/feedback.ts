@@ -76,10 +76,6 @@ export function recordError(what: string, where: string): void {
   } catch { /* ignore */ }
 }
 
-export function clearErrors(): void {
-  try { localStorage.removeItem(ERRORS_KEY); } catch { /* ignore */ }
-}
-
 // Catch the errors the app would otherwise swallow silently.
 export function watchForErrors(): void {
   if (typeof window === "undefined") return;

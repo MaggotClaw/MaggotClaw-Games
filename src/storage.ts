@@ -40,10 +40,6 @@ export async function saveComment(comment: ReaderComment): Promise<void> {
   await (await database).put("comments", comment);
 }
 
-export async function loadComment(commentId: string): Promise<ReaderComment | undefined> {
-  return (await database).get("comments", commentId);
-}
-
 export async function loadRecoverableComments(): Promise<ReaderComment[]> {
   const db = await database;
   const comments = await db.getAll("comments");

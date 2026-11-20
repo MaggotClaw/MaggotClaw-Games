@@ -590,4 +590,3 @@ export function readVersion(packageJson: string): string {
   try { return String(JSON.parse(readFileSync(packageJson, "utf8")).version); } catch { return "unknown"; }
 }
 
-export const defaultPublicDir = (here: string) => join(here, "public");

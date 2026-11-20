@@ -77,10 +77,3 @@ export async function setProfilePin(profile: string, pin: string): Promise<void>
 export function hasProfilePin(profile: string): boolean {
   try { return Boolean(localStorage.getItem(`mcg-profile-pin:${profile}`)); } catch { return false; }
 }
-
-export async function verifyProfilePin(profile: string, pin: string): Promise<boolean> {
-  try {
-    const stored = localStorage.getItem(`mcg-profile-pin:${profile}`);
-    return Boolean(stored) && stored === await pinHash(profile, pin);
-  } catch { return false; }
-}
