@@ -1,57 +1,63 @@
-"""Instar icon: dark neon tile (same family as Blueprint Keeper / Unlock / The Dog Pack / JobTalk) --
-a cyan neon open book with a magenta neon grub (an instar) curled on its pages and a green bookmark.
-Drawn at 1024 -> icon-1024.png; then `npx tauri icon icon-1024.png` makes every size Tauri needs.
-Run from the project root:  py -3 tools/make_icon.py"""
-import os
-from PIL import Image, ImageDraw, ImageFilter
+"""Instar icon generator. The master picture is icon-1024.png (the owner-approved MaggotClaw outline icon,
+1024x1024, not drawn here). This script only reads it and rewrites every icon file under src-tauri/icons
+at the same names and sizes (png, ico, icns, android mipmaps, ios AppIcons).
+Run from the project root:  py -3 tools/make_icon.py [path-to-other-master.png]"""
+import os, sys
+from PIL import Image, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-S = 1024
-CY, MG, GR, BG = (0, 229, 255, 255), (255, 43, 214, 255), (57, 255, 159, 255), (7, 8, 13, 255)
+ICONS = os.path.join(ROOT, 'src-tauri', 'icons')
+MASTER = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'icon-1024.png')
+
+m = Image.open(MASTER).convert('RGBA')
+assert m.size == (1024, 1024), 'master must be 1024x1024'
 
 
-def glow(base, draw_fn, color, blur):
-    layer = Image.new('RGBA', base.size, (0, 0, 0, 0))
-    draw_fn(ImageDraw.Draw(layer), color)
-    g = layer.filter(ImageFilter.GaussianBlur(blur))
-    base.alpha_composite(g); base.alpha_composite(g)
-    base.alpha_composite(layer)
+def sized(n):
+    return m.resize((n, n), Image.LANCZOS)
 
 
-img = Image.new('RGBA', (S, S), (0, 0, 0, 0))
-d = ImageDraw.Draw(img)
-d.rounded_rectangle((24, 24, S - 24, S - 24), 170, fill=BG)
-for y in range(60, S - 60, 22):                       # scanlines
-    d.line((70, y, S - 70, y), fill=(12, 22, 32, 255), width=3)
-glow(img, lambda dr, c: dr.rounded_rectangle((24, 24, S - 24, S - 24), 170, outline=c, width=20), CY, 18)
+def put(rel, img):
+    p = os.path.join(ICONS, *rel.split('/'))
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    img.save(p)
 
-# cyan open book: two pages meeting at a spine
-cx, top, bot = S // 2, 300, 780
-def book(dr, c):
-    dr.polygon([(cx, top + 40), (cx - 330, top - 10), (cx - 330, bot - 50), (cx, bot)], outline=c, width=24, fill=(4, 30, 38, 255))
-    dr.polygon([(cx, top + 40), (cx + 330, top - 10), (cx + 330, bot - 50), (cx, bot)], outline=c, width=24, fill=(4, 30, 38, 255))
-    dr.line((cx, top + 40, cx, bot), fill=c, width=20)
-glow(img, book, CY, 20)
-d = ImageDraw.Draw(img)
-for i in range(4):                                     # text lines on the left page
-    y = top + 90 + i * 70
-    d.line((cx - 270, y - 18 + i * 4, cx - 60, y + 14 + i * 4), fill=(110, 240, 255, 255), width=10)
 
-# green bookmark ribbon hanging from the right page
-bx = cx + 220
-def ribbon(dr, c):
-    dr.polygon([(bx - 45, top - 2), (bx + 45, top - 14), (bx + 45, top + 300), (bx, top + 250), (bx - 45, top + 312)], outline=c, width=16, fill=(6, 40, 30, 255))
-glow(img, ribbon, GR, 14)
+# plain PNGs (same name = same size as before)
+for name, n in {'32x32.png': 32, '64x64.png': 64, '128x128.png': 128, '128x128@2x.png': 256, 'icon.png': 512,
+                'StoreLogo.png': 50, 'Square30x30Logo.png': 30, 'Square44x44Logo.png': 44,
+                'Square71x71Logo.png': 71, 'Square89x89Logo.png': 89, 'Square107x107Logo.png': 107,
+                'Square142x142Logo.png': 142, 'Square150x150Logo.png': 150, 'Square284x284Logo.png': 284,
+                'Square310x310Logo.png': 310}.items():
+    put(name, sized(n))
 
-# magenta grub (instar) curled on the right page: a C of body segments with a head
-segs = [(cx + 120, 600, 46), (cx + 80, 540, 50), (cx + 90, 470, 52), (cx + 145, 420, 50), (cx + 215, 420, 46), (cx + 262, 465, 40)]
-def grub(dr, c):
-    for x, y, r in segs:
-        dr.ellipse((x - r, y - r, x + r, y + r), outline=c, width=14, fill=(40, 6, 36, 255))
-glow(img, grub, MG, 18)
-d = ImageDraw.Draw(img)
-hx, hy, hr = segs[0]
-d.ellipse((hx - 14, hy - 10, hx + 2, hy + 6), fill=(255, 150, 235, 255))   # eye
+# windows ico
+m.save(os.path.join(ICONS, 'icon.ico'), sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (256, 256)])
+# macos icns
+m.save(os.path.join(ICONS, 'icon.icns'))
 
-img.save(os.path.join(ROOT, 'icon-1024.png'))
+# android: launcher (icon at 5/6 of the tile), round (circle), foreground (full size)
+for d, launcher, fg in [('mdpi', 48, 108), ('hdpi', 49, 162), ('xhdpi', 96, 216), ('xxhdpi', 144, 324), ('xxxhdpi', 192, 432)]:
+    inset = round(launcher / 12)
+    tile = Image.new('RGBA', (launcher, launcher), (0, 0, 0, 0))
+    tile.alpha_composite(sized(launcher - 2 * inset), (inset, inset))
+    put(f'android/mipmap-{d}/ic_launcher.png', tile)
+    r = Image.new('RGBA', (launcher, launcher), (0, 0, 0, 0))
+    ri = round(launcher / 24)
+    inner = sized(launcher - 2 * ri)
+    mask = Image.new('L', inner.size, 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, inner.size[0] - 1, inner.size[1] - 1), fill=255)
+    inner.putalpha(Image.composite(inner.getchannel('A'), Image.new('L', inner.size, 0), mask))
+    r.alpha_composite(inner, (ri, ri))
+    put(f'android/mipmap-{d}/ic_launcher_round.png', r)
+    put(f'android/mipmap-{d}/ic_launcher_foreground.png', sized(fg))
+
+# ios: flat on white (no transparency allowed)
+ios = {'20x20@1x': 20, '20x20@2x': 40, '20x20@2x-1': 40, '20x20@3x': 60, '29x29@1x': 29, '29x29@2x': 58,
+       '29x29@2x-1': 58, '29x29@3x': 87, '40x40@1x': 40, '40x40@2x': 80, '40x40@2x-1': 80, '40x40@3x': 120,
+       '60x60@2x': 120, '60x60@3x': 180, '76x76@1x': 76, '76x76@2x': 152, '83.5x83.5@2x': 167, '512@2x': 1024}
+for k, n in ios.items():
+    bg = Image.new('RGBA', (n, n), (255, 255, 255, 255))
+    bg.alpha_composite(sized(n))
+    put(f'ios/AppIcon-{k}.png', bg)
 print('icon ok')
