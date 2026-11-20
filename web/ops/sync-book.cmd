@@ -1,5 +1,5 @@
 @echo off
-rem Send the desktop book folder (C:\Users\QinOt\Desktop\The Long Rot) up to Web Instar and pull proposed changes.
+rem Send the book folder (the path in %USERPROFILE%\.instar\book-folder) up to Web Instar and pull proposed changes.
 rem Scheduled task "Instar Web Book Sync" runs this daily; double-click it to send right now.
 rem Log: %USERPROFILE%\.instar\sync.log
 cd /d "%~dp0..\.."

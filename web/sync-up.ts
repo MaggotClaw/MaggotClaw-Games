@@ -52,7 +52,12 @@ function token(): string {
 // Default (2026-10-21): read the desktop book folder itself - the master copy.
 // --workspace: read the program's own workspace copy instead (the 10-20 way).
 const useWorkspace = process.argv.includes("--workspace");
-const bookFolder = env.INSTAR_BOOK_FOLDER || join(home, "Desktop", project);
+// Where the book lives on this PC: INSTAR_BOOK_FOLDER, else the one line in %USERPROFILE%\.instar\book-folder
+// (kept outside the repo so no private path is in the code; 2026-11-20, the book moved off the Desktop), else Desktop.
+const bookFolderFile = join(home, ".instar", "book-folder");
+const bookFolder = env.INSTAR_BOOK_FOLDER
+  || (existsSync(bookFolderFile) ? readFileSync(bookFolderFile, "utf8").replace(/^﻿/, "").trim() : "")
+  || join(home, "Desktop", project);
 const ws = workspace();
 const files: Record<string, string> = {};
 const entries: unknown[] = [];
