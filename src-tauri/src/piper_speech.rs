@@ -51,6 +51,8 @@ fn piper_dir(app: &AppHandle) -> Result<PathBuf, String> {
         candidates.push(resource_dir.join("resources").join("piper"));
         candidates.push(resource_dir.join("piper"));
     }
+    // Dev builds only: a release build must not carry the build machine's source folder.
+    #[cfg(debug_assertions)]
     candidates.push(
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("resources")

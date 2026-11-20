@@ -56,6 +56,8 @@ fn helper_path(app: &AppHandle) -> Result<PathBuf, String> {
         candidates.push(resource_dir.join("resources").join("WindowsDictation.exe"));
         candidates.push(resource_dir.join("WindowsDictation.exe"));
     }
+    // Dev builds only: a release build must not carry the build machine's source folder.
+    #[cfg(debug_assertions)]
     candidates.push(
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("resources")
