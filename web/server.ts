@@ -18,7 +18,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { extname, join, resolve, sep } from "node:path";
+import { extname, resolve, sep } from "node:path";
 import { atLeast, createInstar, handleWebRpc, isRole, WebError, type Actor, type Person, type Role, type State } from "./core.ts";
 import { b64u, createMcg, type McgOptions } from "./mcg.ts";
 import { createStore } from "./store.ts";
