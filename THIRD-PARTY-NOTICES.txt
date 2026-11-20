@@ -55,3 +55,5 @@ Source: https://github.com/JetBrains/JetBrainsMono
 
 Both fonts come from the MaggotClaw design kit, self-hosted and unmodified; they
 draw the app and Web Instar text (reader prose keeps its serif).
+
+jszip is offered under MIT or GPL-3.0; Instar uses it under MIT.
