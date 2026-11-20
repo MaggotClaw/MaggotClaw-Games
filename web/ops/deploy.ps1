@@ -4,7 +4,7 @@
 # One-time before the first deploy: box_setup.sh, then caddy_add.sh after it (Instar Blueprint 5.4).
 $ErrorActionPreference = 'Stop'
 $repo  = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$tools = 'D:\Programing\Program Files\VaultMag\relay-tools'
+$tools = Join-Path (Resolve-Path (Join-Path $repo '..\..\..\..')) 'VaultMag\relay-tools'
 $tmp   = Join-Path $env:TEMP "instar-web-deploy-$(Get-Date -Format yyyyMMddHHmmss)"
 New-Item -ItemType Directory $tmp | Out-Null
 Push-Location $repo

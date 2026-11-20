@@ -1085,7 +1085,7 @@ textarea.grows { resize: vertical; min-height: 84px; overflow: auto; }
 /* ===================================================================== */
 /* MaggotClaw design kit look (2026-10-25, 1.28.5-beta) -- the dark side  */
 /* of the IMAGO redesign, same as CraftCommand / Qin / Tether. Tokens in  */
-/* src/kit/tokens.css (copied from D:\Programing\_maggotclaw-design-kit). */
+/* src/kit/tokens.css (copied from the MaggotClaw design kit). */
 /* Borders, not shadows or glows; 4px spacing; radii 4/6/8/12; weights    */
 /* 400/500/600; sentence case; ONE solid indigo primary per screen.       */
 /* Reader prose, Word/PDF pages and other book content keep their own     */

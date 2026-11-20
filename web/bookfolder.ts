@@ -1,5 +1,5 @@
 // Web Instar - read the author's desktop book folder (the master copy,
-// C:\Users\QinOt\Desktop\The Long Rot\) straight into a sync bundle, so the
+// the book folder on the Desktop) straight into a sync bundle, so the
 // server gets exactly what is on the desktop without first pressing
 // "Update From Book Folder" in the program. Read-only: nothing is written here.
 //
