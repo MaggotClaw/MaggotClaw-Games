@@ -1,4 +1,4 @@
-/* Web Instar - the MaggotClaw design kit look, light and dark (kit 1.2, opens light: it is a website), same as
+/* Web Instar - the MaggotClaw design kit look, light and dark (kit 1.2, opens DARK like every MaggotClaw program and website, App Standard 1.1; Bricolage headings, pill buttons), same as
    the desktop program's src/styles.css, CraftCommand, Qin and Tether. Values come from kit-tokens.css (copied
    from the design kit's web\tokens.css) and kit-fonts.css (self-hosted Inter + JetBrains
    Mono). Borders instead of shadows or glows; 4px spacing; radii 4/6/8/12; weights 400/500/600; sentence case;
@@ -161,3 +161,28 @@ select { max-width: 100%; text-overflow: ellipsis; }   /* voice names can be ver
 .skel .w90 { width: 90%; } .skel .w75 { width: 75%; } .skel .w60 { width: 60%; }
 @keyframes skel-show { from { visibility: hidden; } to { visibility: visible; } }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* 2026-11-20 new website look (App Standard 1.2-1.4, same as MaggotClawGames.com): Bricolage headings, pill buttons
+   and chips, 10/14 px card radii, sentence case, buttons lift 1 px on hover and press to 98 %. */
+h1, h2, h3, .brand .mark, .num { font-family: var(--font-family-display); text-wrap: balance; }
+h1 { font-size: 30px; line-height: 1.15; font-weight: 800; font-variation-settings: "wdth" 88; letter-spacing: -.01em; }
+h2 { font-size: 22px; line-height: 1.25; font-weight: 700; font-variation-settings: "wdth" 92; }
+h3 { font-size: 18px; line-height: 1.3; font-weight: 600; font-variation-settings: "wdth" 92; }
+.brand .mark { font-size: 22px; font-weight: 800; font-variation-settings: "wdth" 88; }
+.brand .mark::first-letter { color: var(--color-accent); }
+.card, .reading, .doc { border-radius: 14px; }
+input, select, textarea, .diff { border-radius: 10px; }
+button, .button, .nav a { border-radius: var(--radius-full); }
+button, .button { transition: transform .12s ease-out, background-color .15s ease-out, border-color .15s ease-out; }
+button:hover:not(:disabled), .button:hover { transform: translateY(-1px); }
+button:active:not(:disabled), .button:active { transform: scale(.98); }
+.chapter { transition: border-color .15s ease-out, transform .15s ease-out; }
+.chapter:hover { border-color: var(--color-accent); transform: translateY(-1px); }
+@view-transition { navigation: auto; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+[data-motion="off"] *, [data-motion="off"] *::before, [data-motion="off"] *::after { transition: none !important; animation: none !important; }
+@media (max-width: 640px) {
+  .top { padding: var(--space-3) var(--space-4); }
+  .page { padding: var(--space-6) var(--space-4) var(--space-7); }
+  .grid { grid-template-columns: 1fr; }
+}

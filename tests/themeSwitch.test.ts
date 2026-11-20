@@ -6,12 +6,12 @@ import { latestLine } from "../src/updates";
 const read = (path: string) => readFileSync(path, "utf8");
 
 describe("Light / Dark / System switch", () => {
-  it("sets the side before any stylesheet, dark on the desktop and light on the website", () => {
+  it("sets the side before any stylesheet, dark on the desktop and on the website (owner 2026-11-08: the default is always dark)", () => {
     const desktop = read("index.html");
     expect(desktop).toContain('data-mc-default="dark"');
     expect(desktop).toContain('src="/kit-theme.js"');
     const web = read("web/public/index.html");
-    expect(web).toContain('data-mc-default="light"');
+    expect(web).toContain('data-mc-default="dark"');
     expect(web.indexOf("/kit-theme.js")).toBeLessThan(web.indexOf('rel="stylesheet"'));
   });
   it("has both controls on both sides", () => {

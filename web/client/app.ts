@@ -72,7 +72,7 @@ function frame(title: string, ...content: Child[]) {
     h("span", { class: "who" }, `${me.person.name} // ${me.person.role}`),
     h("button", { "data-mc-theme-toggle": "" }),
     h("button", { class: "ghost", onclick: async () => { await api("/api/logout", { body: {} }); location.href = "/"; } }, "Sign out")
-  ) : null;
+  ) : h("nav", { class: "nav" }, h("button", { "data-mc-theme-toggle": "" }));
   app.replaceChildren(
     h("header", { class: "top" },
       h("a", { class: "brand", href: "#/" }, h("span", { class: "mark" }, "Instar"), h("span", { class: "book" }, `// ${me.project}`)),
