@@ -6,9 +6,8 @@ phase1: A asks (reader->approved as reader by the test owner on the web), B asks
 phase2: the test owner makes an AI token marked "may handle access requests"; through /mcp it lists and turns B
         down with a reason; B sees it; the token is revoked.
 Accounts are made on the box (the hub allows 5 sign-ups per IP per hour). Never prints passwords or cookies."""
-import json, os, sys
-# reuse live_check.py's Browser / ok (its definitions only, not its run)
-exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "live_check.py"), encoding="utf-8").read().split("\nreader_code, owner_code")[0])
+import json, sys
+from live_common import SITE, results, ok, Browser     # the Browser and ok() it shares with live_check.py
 
 def save(path, **browsers):
     json.dump({k: v.jars for k, v in browsers.items()} | {"extra": EXTRA}, open(path, "w"))
@@ -61,7 +60,6 @@ else:
     ok("owner makes an ai token marked 'may handle access requests'", tok.get("requests") is True, str(r.status))
     plain = json.loads(o.req(SITE, "POST", "/api/tokens", body={"name": "TEST-DELETE-ME ai plain", "kind": "ai"}).text)
     def mcp(t, body):
-        c = Browser()
         import http.client
         h = http.client.HTTPSConnection(SITE, timeout=30)
         h.request("POST", "/mcp", body=json.dumps(body), headers={"Authorization": "Bearer " + t, "Content-Type": "application/json"})
