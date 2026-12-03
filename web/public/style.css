@@ -186,3 +186,10 @@ button:active:not(:disabled), .button:active { transform: scale(.98); }
   .page { padding: var(--space-6) var(--space-4) var(--space-7); }
   .grid { grid-template-columns: 1fr; }
 }
+
+/* 2026-12-03 signed-out page: intro line, one sign-in button with caption, footer links */
+.intro { font-size: 1.05rem; margin: 0 0 var(--space-4); }
+.actions.signin { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.actions.more { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.foot-links { display: inline-flex; gap: var(--space-3); margin-left: var(--space-3); }
+.foot a, .actions.more a { color: var(--color-accent, inherit); }

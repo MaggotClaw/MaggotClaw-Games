@@ -78,7 +78,10 @@ function frame(title: string, ...content: Child[]) {
       h("a", { class: "brand", href: "#/" }, h("span", { class: "mark" }, "Instar"), h("span", { class: "book" }, `// ${me.project}`)),
       nav),
     h("main", { class: "page" }, h("h1", {}, title), ...content),
-    h("footer", { class: "foot" }, `Web Instar ${me.version} · MaggotClaw Games · the book is the author's work - please don't share it`)
+    h("footer", { class: "foot" }, `Web Instar ${me.version} · MaggotClaw Games · the book is the author's work - please don't share it`,
+      h("span", { class: "foot-links" },
+        h("a", { href: "https://maggotclawgames.com/#/privacy" }, "Privacy"),
+        h("a", { href: "https://maggotclawgames.com/#/terms" }, "Terms")))
   );
   (window as unknown as { MCTheme?: { mount(): void } }).MCTheme?.mount();
 }
@@ -108,15 +111,20 @@ function signedOut() {
   const e = new URLSearchParams(location.search).get("e");
   frame("Invite only",
     e && h("div", { class: "card warn" }, ERRORS[e] ?? e),
+    h("p", { class: "intro" }, "Instar is the reader for The Long Rot, MaggotClaw Games' novel."),
     h("div", { class: "card" },
       h("p", {}, `${me.project} is being written. Its chapters are read here by invited people only.`),
       me.mcg
-        ? h("p", { class: "actions" },
-            h("a", { class: "button primary", href: "/auth/mcg/start" }, "Sign in with MaggotClaw"),
-            h("a", { class: "button", href: "/auth/mcg/start" }, "Sign in to request access"))
+        ? h("div", { class: "actions signin" },
+            h("a", { class: "button primary", href: "/auth/mcg/start" }, "Sign in to request access"),
+            h("span", { class: "muted caption" }, "Uses your MaggotClaw account"))
         : h("p", { class: "muted" }, "Open the invitation link the author sent you."),
-      h("p", { class: "muted" }, "Got an invitation link? Open it first - it signs you up. Not on the list yet? Sign in with your MaggotClaw account (or make one free on the next screen) and ask the author to let you in.")
-    )
+      h("p", { class: "muted" }, "Got an invitation link? Open it first; it signs you up. Not on the list yet? Sign in with your MaggotClaw account (or make one free on the next screen), then send your request on the page that follows. ",
+        h("a", { href: "https://maggotclawgames.com/#/contact" }, "Ask the author →"))
+    ),
+    h("p", { class: "actions more" },
+      h("a", { href: "https://maggotclawgames.com/the-long-rot/chapter-one/" }, "Not invited? Read Chapter One free →"),
+      h("a", { href: "https://maggotclawgames.com/#/instar" }, "About Instar →"))
   );
 }
 
