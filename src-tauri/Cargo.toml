@@ -1,6 +1,6 @@
 [package]
 name = "maggotclaw-games"
-version = "1.29.1-beta"
+version = "1.29.3-beta"
 description = "Instar: Windows reader, feedback, and voice companion"
 authors = ["MaggotClaw Games LLC"]
 edition = "2021"

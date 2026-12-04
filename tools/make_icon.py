@@ -1,4 +1,4 @@
-"""Instar icon generator. The master picture is icon-1024.png (the owner-approved MaggotClaw outline icon,
+"""Instar icon generator. The master picture is icon-1024.png (MagGlow 1, owner approved 2026-12-04, drawn by tools/draw_icon.py,
 1024x1024, not drawn here). This script only reads it and rewrites every icon file under src-tauri/icons
 at the same names and sizes (png, ico, icns, android mipmaps, ios AppIcons).
 Run from the project root:  py -3 tools/make_icon.py [path-to-other-master.png]"""
