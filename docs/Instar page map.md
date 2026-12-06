@@ -17,7 +17,6 @@ Roles. **Reader** reads finished chapters. **Editor** also reads drafts and the 
 | People | `#/people` | owner | Access requests, Invite someone, people and roles, open invitations, the book sync key. | `list_people`, `invite_person`, `change_person`, `cancel_invite`, `list_access_requests`, `decide_access_request` |
 | Log | `#/log` | owner | What people and AIs did, newest first. | `read_log` |
 | Settings | `#/settings` | everyone | **Give your AI access** (make a pairing code, your AIs, What it did, New code, Switch off) and **Appearance** (Light, Dark, System). | none, people only |
-
 | Connect an AI app | `/authorize` | everyone, when an AI app asks | Says which app wants in and where you go back to. Pick Full access or Read only, press Allow or Cancel. | the app does this with OAuth, see below |
 
 A page someone may not open, or one that does not exist, shows a short note and the chapter list.

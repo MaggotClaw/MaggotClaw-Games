@@ -69,10 +69,15 @@ const TYPES: Record<string, string> = {
 // Pages carry no inline script, so the policy can be strict.
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://account.maggotclawgames.com";
 
-// Where to go after sign-in: only a path on this site. No "//" and no backslash, which some browsers read as "//" (review 2026-12-06).
+// Where to go after sign-in: only a path on this site. Browsers drop tabs and line breaks and read a backslash as "/",
+// so any control character or backslash is refused, and the address must still be on this site once resolved (review 2026-12-06).
 export function safeNext(raw: string | null): string {
   const n = raw || "/";
-  return n.startsWith("/") && !n.startsWith("//") && !n.includes("\\") ? n : "/";
+  if (!n.startsWith("/") || n.startsWith("//") || /[\u0000-\u001f\u007f\\]/.test(n)) return "/";
+  try {
+    const u = new URL(n, "https://instar.invalid");
+    return u.origin === "https://instar.invalid" ? u.pathname + u.search + u.hash : "/";
+  } catch { return "/"; }
 }
 
 export function createWebServer(opts: WebOptions) {

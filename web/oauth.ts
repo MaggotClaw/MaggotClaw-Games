@@ -145,7 +145,7 @@ export function createOAuth(d: OAuthDeps) {
     const hidden = ["client_id", "redirect_uri", "state", "code_challenge", "resource"].map((k) => `<input type="hidden" name="${k}" value="${esc(k === "redirect_uri" ? ask.redirectUri : q.get(k) || "")}">`).join("");
     return d.send(res, 200, page("Connect an AI app", [
       `<h1>Connect ${esc(ask.client.name)} to Instar</h1>`,
-      `<p class="muted">The app gave this name itself.</p>`,
+      `<p class="muted">This name comes from the app.</p>`,
       `<p>Signed in as <strong>${esc(person.name)}</strong> (${esc(person.role)}). After you press Allow, you go back to <strong>${esc(host)}</strong>.</p>`,
       `<form method="post" action="/authorize">${hidden}`,
       `<fieldset><legend>What may this AI do?</legend>`,
@@ -207,14 +207,16 @@ export function createOAuth(d: OAuthDeps) {
         const client = s.oauthClients.find((x) => x.id === c.clientId);
         if (!client) return "This app is no longer known to Instar. Remove the connector and add it again.";
         // Connecting the same app again replaces the person's older sign-in for it, so Settings shows one (review 2026-12-06).
-        for (const old of s.tokens.filter((t) => t.kind === "ai" && !t.revoked && t.personId === person.id && t.oauthClientId === client.id)) {
+        // Checked first and changed after, so a refused grant never loses the older sign-in.
+        const older = s.tokens.filter((t) => t.kind === "ai" && !t.revoked && t.personId === person.id && t.oauthClientId === client.id);
+        if (s.tokens.filter((t) => t.personId === person.id && !t.revoked && !(t.expiresAt && t.expiresAt <= Date.now()) && !older.includes(t)).length >= d.maxSignins)
+          return `${person.name} already has ${d.maxSignins} AI sign-ins working. Switch one off in Settings first.`;
+        for (const old of older) {
           old.revoked = true; old.revokedAt = Date.now(); old.revokedBy = person.name;
           s.locks = s.locks.filter((l) => l.holderId !== `ai:${old.id}`);
         }
-        if (s.tokens.filter((t) => t.personId === person.id && !t.revoked && !(t.expiresAt && t.expiresAt <= Date.now())).length >= d.maxSignins)
-          return `${person.name} already has ${d.maxSignins} AI sign-ins working. Switch one off in Settings first.`;
         client.lastUsedAt = Date.now();
-        const t: Token = { id: d.newId(), name: client.name, kind: "ai", hash: "", createdBy: person.name, createdAt: Date.now(), lastUsedAt: null, level: c.level, personId: person.id, expiresAt: null, label: `Connected app ${client.name}`, oauthClientId: client.id };
+        const t: Token = { id: d.newId(), name: client.name, kind: "ai", hash: "", createdBy: person.name, createdAt: Date.now(), lastUsedAt: null, level: c.level, personId: person.id, expiresAt: null, label: client.name === "an AI app" ? "Connected AI app" : `Connected app ${client.name}`, oauthClientId: client.id };
         const keys = issue(t);
         s.tokens.push(t);
         d.logLine(s, { id: `ai:${t.id}`, name: `AI: ${t.name}`, role: person.role, kind: "ai" }, "signed in for the first time", `as a connected app, allowed by ${person.name}, ${c.level === "full" ? "full access" : "read only"}`);

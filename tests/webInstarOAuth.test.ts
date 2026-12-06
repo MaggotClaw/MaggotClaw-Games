@@ -227,6 +227,10 @@ describe("Sign in with Instar for AI apps", () => {
     expect(safeNext("//evil.example")).toBe("/");
     expect(safeNext("https://evil.example")).toBe("/");
     expect(safeNext(null)).toBe("/");
+    expect(safeNext("/\t/evil.example")).toBe("/");
+    expect(safeNext(decodeURIComponent("/%09/evil.example"))).toBe("/");
+    expect(safeNext("/\n/evil.example")).toBe("/");
+    expect(safeNext("/\r\n/evil.example")).toBe("/");
   });
 
   it("a chapter held by an AI sign-in that ended is free again", () => {
