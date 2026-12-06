@@ -6,7 +6,7 @@
 
 import { build } from "esbuild";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -35,7 +35,7 @@ await build({
 });
 
 // backup copies (*.bak-*) stay on the PC; the server would otherwise serve them.
-cpSync(join(here, "public"), join(dist, "public"), { recursive: true, filter: (f) => !/\.bak/i.test(f) });
+cpSync(join(here, "public"), join(dist, "public"), { recursive: true, filter: (f) => !/\.bak/i.test(basename(f)) });
 cpSync(join(repo, "src-tauri", "icons", "128x128.png"), join(dist, "public", "icon.png"));
 cpSync(join(here, "ops"), join(dist, "ops"), { recursive: true });
 process.stdout.write(`Web Instar ${version} built in ${dist}\n`);

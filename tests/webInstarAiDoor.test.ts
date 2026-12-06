@@ -133,6 +133,20 @@ describe("Web Instar AI door", () => {
     } finally { stop(); }
   });
 
+  it("logs a read-only key's tool read only when it worked, from what was read, never from junk arguments", async () => {
+    const { web, mcp, stop } = await start();
+    try {
+      const ro = web.createToken("test", "Rosie", "ai-read");
+      const call = (name: string, args: Record<string, unknown>, id: number) => mcp(ro.token, { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
+      for (let i = 0; i < 5; i++) expect((await call("read_chapter", { chapter: `1x${i}` }, i)).result.isError).toBe(true);
+      expect((await call("read_chapter", { chapter: 1, part: "draft" }, 7)).result.isError).toBe(true);
+      expect((await call("read_codex", { key: "x".repeat(5000) }, 8)).result.isError).toBe(true);
+      expect(web.store.load().log.filter((l) => l.action === "read")).toEqual([]);
+      expect((await call("read_chapter", { chapter: "1" }, 9)).result.isError).toBeUndefined();
+      expect(web.store.load().log.filter((l) => l.action === "read").map((l) => l.detail)).toEqual(["Chapter 1 reader"]);
+    } finally { stop(); }
+  });
+
   it("a full ai key still works on /mcp and can read /ai too", async () => {
     const { web, get, mcp, stop } = await start();
     try {

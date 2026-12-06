@@ -294,13 +294,25 @@ export function createWebServer(opts: WebOptions) {
   }
   // The log keeps the first read of each thing per key per hour, so reads never push out the book's own history.
   const readLogged = new Map<string, number>();
-  function logRead(actor: Actor, what: string) {
+  function logRead(actor: Actor, whatIn: string) {
+    const what = whatIn.slice(0, 120);
     const key = `${actor.id}\n${what}`;
     const at = readLogged.get(key);
     if (at && Date.now() - at < 3600_000) return;
     readLogged.set(key, Date.now());
     if (readLogged.size > 5000) readLogged.delete(readLogged.keys().next().value as string);
     instar.mutate((s) => { instar.log(s, actor, "read", what); });
+  }
+  function logToolRead(actor: Actor, call: { params?: { name?: unknown; arguments?: Record<string, unknown> } }, out: unknown) {
+    const name = call.params?.name;
+    if (name !== "read_chapter" && name !== "read_codex") return;
+    const result = (out as { result?: { isError?: boolean; content?: Array<{ text?: string }> } } | null)?.result;
+    if (!result || result.isError) return;
+    let doc: { chapter?: unknown; part?: unknown; title?: unknown };
+    try { doc = JSON.parse(result.content?.[0]?.text ?? ""); } catch { return; }
+    if (name === "read_codex") return logRead(actor, `Codex ${String(doc.title ?? "")}`);
+    const seg = Number(call.params?.arguments?.segment);
+    logRead(actor, `Chapter ${Number(doc.chapter)} ${String(doc.part ?? "reader")}${Number.isInteger(seg) ? ` ${seg}` : ""}`);
   }
   // Only read-only keys are counted, and only their tool calls (full keys work as before, 2026-12-06 review).
   const toolCalls = (msg: unknown) => (Array.isArray(msg) ? msg : [msg]).filter((m) => m && typeof m === "object" && (m as { method?: unknown }).method === "tools/call") as Array<{ params?: { name?: unknown; arguments?: Record<string, unknown> } }>;
@@ -363,13 +375,13 @@ export function createWebServer(opts: WebOptions) {
       if (actor.readOnly) {
         const calls = toolCalls(msg);
         for (let i = 0; i < calls.length; i++) if (tooManyReads(token.id)) return json(res, 429, { error: `More than ${AI_READS_PER_HOUR} reads this hour with this key. Wait a while.` });
-        for (const c of calls) {
-          const a = c.params?.arguments ?? {};
-          if (c.params?.name === "read_chapter") logRead(actor, `Chapter ${String(a.chapter)} ${String(a.part ?? "reader")}${a.segment != null ? ` ${String(a.segment)}` : ""}`);
-          if (c.params?.name === "read_codex") logRead(actor, `Codex ${String(a.key)}`);
-        }
       }
-      const answer = (m: unknown) => handleWebRpc(instar, actor, (m && typeof m === "object" ? m : {}) as Record<string, never>, opts.version);
+      // Read-only keys: a read is logged only after it worked, and the line is built from what was read, never from the caller's arguments (2026-12-06 review round 2).
+      const answer = (m: unknown) => {
+        const out = handleWebRpc(instar, actor, (m && typeof m === "object" ? m : {}) as Record<string, never>, opts.version);
+        if (actor.readOnly && toolCalls(m).length) logToolRead(actor, toolCalls(m)[0], out);
+        return out;
+      };
       if (Array.isArray(msg)) {
         const out = msg.map(answer).filter(Boolean);
         return out.length ? json(res, 200, out) : send(res, 202, "");
