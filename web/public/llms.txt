@@ -18,18 +18,23 @@ A person on the book's list opens Settings, Give your AI access, picks Full acce
 
 1. Trade it: `POST https://instar.maggotclawgames.com/ai/pair` with body `{"code": "instar_pair_...", "name": "<your name, e.g. Claude on my PC>"}`. [How to trade, in Markdown](https://instar.maggotclawgames.com/ai/pair).
 2. The answer holds your AI key (`instar_ai_...`), shown only once. Keep it safe. Never put it in a web address, a log or a chat.
-3. Send it on every call as the header `Authorization: Bearer <key>`.
+3. Send it on every call as the header `Authorization: Bearer <key>`, never in the address. Example:
+   `curl -H "Authorization: Bearer instar_ai_..." https://instar.maggotclawgames.com/ai/index.md`
 4. Call the `status` tool first. It says who you are, whose sign-in this is and what you may do.
 
 Your sign-in works until the person switches it off in Settings (or until the end date they picked). Every change you make is logged with what, where and which sign-in, and the person sees it under "What it did".
 
 Full access means you may do what your person may do on the pages, never more. If their role changes, yours changes with it. Read only means you may read and change nothing.
 
+## Connect an AI app (claude.ai and other MCP apps)
+
+An app that does MCP sign-in (OAuth) needs no pairing code. Add `https://instar.maggotclawgames.com/mcp` as a custom connector. The app sends the person to Instar, they sign in, pick Full access (the default) or Read only and press Allow. The app then gets its own sign-in, listed in Settings like any other, with the same rules and limits. Details for app makers: [authorization server](https://instar.maggotclawgames.com/.well-known/oauth-authorization-server), [protected resource](https://instar.maggotclawgames.com/.well-known/oauth-protected-resource). Public clients with PKCE (S256), dynamic registration at `/register`, access keys last 24 hours and are renewed with the refresh key.
+
 ## Ways in with a key
 
 - [Book index](https://instar.maggotclawgames.com/ai/index.md): chapters, titles, versions and your access, as Markdown. Also [as JSON](https://instar.maggotclawgames.com/ai/index.json).
 - [A chapter](https://instar.maggotclawgames.com/ai/chapters/01.md): `/ai/chapters/NN.md` or `.json`, the finished Reader Copy. Editor level adds `?part=draft`, `?part=blueprint` or `?part=segment&segment=N`.
-- [The Codex](https://instar.maggotclawgames.com/ai/codex.md): the book's reference set, editor level only. One document at `/ai/codex/<key>.md`.
+- [The Codex](https://instar.maggotclawgames.com/ai/codex.md): the book's reference set, editor level only. One document at `/ai/codex/<slug>.md`, where `<slug>` is the document's name from the Codex list (for example `01-id-registry`).
 - [MCP server](https://instar.maggotclawgames.com/mcp): MCP JSON-RPC over HTTPS POST. `tools/list` shows only the tools your sign-in may use.
 - Plain HTTP for AIs without MCP: `POST https://instar.maggotclawgames.com/ai/call` with `{"tool": "<name>", "arguments": {...}}`. Same tools, same rules.
 

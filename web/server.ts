@@ -11,6 +11,8 @@
 //   /mcp                  the AI door over HTTPS (AI token, MCP JSON-RPC)
 //   /ai/*                 the same book as Markdown or JSON (AI token, GET only; web/aidoor.ts)
 //   /llms.txt             what is here for AIs and how to get in (public, no book text)
+//   /.well-known/oauth-*, /register, /authorize, /token
+//                         Sign in with Instar for AI apps such as a claude.ai connector (OAuth, web/oauth.ts)
 //   /sso/unlinked         the hub's notice (127.0.0.1 + signed only)
 //   /healthz              "ok"
 //
@@ -25,6 +27,7 @@ import { atLeast, callWebTool, createInstar, handleWebRpc, isRole, WebError, typ
 import { b64u, createMcg, type McgOptions } from "./mcg.ts";
 import { createStore } from "./store.ts";
 import { aiPage } from "./aidoor.ts";
+import { createOAuth } from "./oauth.ts";
 
 export interface WebOptions {
   dataDir: string;
@@ -190,6 +193,7 @@ export function createWebServer(opts: WebOptions) {
     const t = store.load().tokens.find((x) => x.hash === sha256(m[1]) && x.kind === "ai");
     if (t?.revoked) return `This Instar AI sign-in "${t.name}" was switched off${t.revokedAt ? ` on ${day(t.revokedAt)}` : ""}. Ask the person who gave you access for a new code (Settings, Give your AI access).`;
     if (t?.expiresAt && t.expiresAt <= Date.now()) return `This Instar AI sign-in "${t.name}" ended on ${day(t.expiresAt)}. Ask the person who gave you access for a new code (Settings, Give your AI access).`;
+    if (t?.accessUntil && t.accessUntil <= Date.now()) return "This access key ran out. The app gets a new one with its refresh key at /token.";
     if (t) return `The person who gave this AI sign-in "${t.name}" is no longer on Instar's list, so it stopped working.`;
     return "This Instar AI key is not known. Check that all of it was copied, or ask for a new code (Settings, Give your AI access). See /llms.txt";
   }
@@ -201,6 +205,7 @@ export function createWebServer(opts: WebOptions) {
     const token = s.tokens.find((t) => t.hash === hash && t.kind === kind && !t.revoked);
     if (!token) return null;
     if (token.expiresAt && token.expiresAt <= Date.now()) return null;
+    if (token.accessUntil && token.accessUntil <= Date.now()) return null;   // a connected app's access key, refreshed at /token
     if (token.personId && !s.people.some((x) => x.id === token.personId && !x.removed)) return null;
     if (!token.lastUsedAt || Date.now() - token.lastUsedAt > 60_000) { token.lastUsedAt = Date.now(); store.save(s); }
     return token;
@@ -521,6 +526,18 @@ export function createWebServer(opts: WebOptions) {
   };
   const callsPerHour = (actor: Actor) => actor.full ? AI_FULL_CALLS_PER_HOUR : AI_READS_PER_HOUR;
 
+  // ---- Sign in with Instar for AI apps (OAuth on /mcp, 2026-12-06) ----------------------------
+  const oauth = createOAuth({
+    publicUrl, load: store.load, mutate: instar.mutate, person: personFromSession,
+    logLine: (s, who, what, detail) => instar.log(s, who, what, detail),
+    newId, newSecret, maxSignins: MAX_SIGNINS,
+    send: (res, status, body, type, extra) => send(res, status, body, type, extra),
+    json: (res, status, v, extra) => json(res, status, v, extra),
+    readBody, sameOrigin, limited, strike
+  });
+  // What an app with no key or a used-up key is told, so it can start the sign-in by itself.
+  const aiChallenge = (req: IncomingMessage) => ({ "www-authenticate": /^Bearer\s+\S/i.test(String(req.headers.authorization || "")) ? `${oauth.challenge()}, error="invalid_token"` : oauth.challenge() });
+
   // ---- static files -------------------------------------------------------------------
 
   function serveFile(res: ServerResponse, relative: string) {
@@ -561,12 +578,29 @@ export function createWebServer(opts: WebOptions) {
       return json(res, 200, { ok: true });
     }
 
+    // ---- Sign in with Instar for AI apps (OAuth, 2026-12-06) ----
+    if (p.startsWith("/.well-known/oauth-protected-resource")) return json(res, 200, oauth.prMeta(), { "access-control-allow-origin": "*" });
+    if (p.startsWith("/.well-known/oauth-authorization-server") || p.startsWith("/.well-known/openid-configuration")) return json(res, 200, oauth.asMeta(), { "access-control-allow-origin": "*" });
+    if (p === "/register") {
+      if (method !== "POST") return json(res, 405, { error: "POST client metadata as JSON (RFC 7591)." }, { allow: "POST" });
+      return oauth.register(req, res);
+    }
+    if (p === "/authorize") {
+      if (method === "GET") return oauth.authorizeGet(req, res, url);
+      if (method === "POST") return oauth.authorizePost(req, res);
+      return json(res, 405, { error: "GET or POST" }, { allow: "GET, POST" });
+    }
+    if (p === "/token") {
+      if (method !== "POST") return json(res, 405, { error: "POST a form to /token." }, { allow: "POST" });
+      return oauth.token(req, res);
+    }
+
     // ---- the AI door over HTTPS ----
     if (p === "/mcp") {
       if (method !== "POST") return json(res, 405, { error: "POST JSON-RPC to /mcp" }, { allow: "POST" });
       if (limited(req, "token", 20)) return json(res, 429, { error: "Too many bad keys. Wait 15 minutes." });
       const token = tokenFrom(req, "ai");
-      if (!token) { strike(req, "token"); return json(res, 401, { error: noAiKey(req) }, { "www-authenticate": "Bearer" }); }
+      if (!token) { strike(req, "token"); return json(res, 401, { error: noAiKey(req) }, aiChallenge(req)); }
       const actor = aiActor(token);
       const raw = await readBody(req, 2_000_000);
       if (raw == null) return json(res, 413, { error: "too big" });

@@ -200,3 +200,9 @@ button:active:not(:disabled), .button:active { transform: scale(.98); }
 .steps li { margin: var(--space-2) 0; }
 .card .card.signin { background: var(--color-surface-2); margin: var(--space-3) 0; }
 .ailog .list { max-height: 320px; overflow: auto; }
+
+/* Connect an AI app (OAuth Allow page, 2026-12-06) */
+.oauth { max-width: 36rem; margin: var(--space-8) auto; }
+.oauth fieldset { border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-4); margin: var(--space-4) 0; }
+.oauth fieldset label { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-2) 0; }
+.oauth-actions { display: flex; gap: var(--space-3); margin-top: var(--space-4); }

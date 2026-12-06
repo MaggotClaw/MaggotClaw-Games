@@ -64,6 +64,8 @@ export interface Token {
   id: string; name: string; kind: "ai" | "sync"; hash: string; createdBy: string; createdAt: number; lastUsedAt: number | null;
   revoked?: boolean; requests?: boolean; read?: "reader" | "editor";
   level?: AiLevel; personId?: string; expiresAt?: number | null; revokedAt?: number; revokedBy?: string; label?: string;
+  // a connected app (OAuth on /mcp, 2026-12-06): the access key lasts until accessUntil, the refresh key swaps both
+  oauthClientId?: string; refreshHash?: string; accessUntil?: number;
 }
 
 // A one-time pairing code (Give your AI access, 2026-12-06). Shown once, kept only as a hash, good for PAIR_MINUTES,
@@ -72,6 +74,14 @@ export interface Pairing {
   id: string; codeHash: string; label: string; level: AiLevel; personId: string; personName: string;
   days: number | null;            // how long the sign-in lasts once made, null = until switched off
   createdAt: number; expiresAt: number; usedAt: number | null; tokenId: string | null; cancelled?: boolean;
+}
+
+// A connected app (OAuth on /mcp, 2026-12-06): it registered itself at /register; a code is one press of Allow,
+// kept only as a hash, good for OAUTH_CODE_MINUTES and spent on its first try.
+export interface OAuthClient { id: string; name: string; redirectUris: string[]; createdAt: number; lastUsedAt: number | null }
+export interface OAuthCode {
+  codeHash: string; clientId: string; personId: string; level: AiLevel; redirectUri: string;
+  challenge: string; resource: string | null; createdAt: number; expiresAt: number; used: boolean;
 }
 
 // "Request access" (owner, 2026-10-22): a MaggotClaw account that is not on the list asks to be let in.
@@ -149,11 +159,13 @@ export interface State {
   requests: AccessRequest[];
   applicants: ApplicantSession[];
   pairings: Pairing[];
+  oauthClients: OAuthClient[];
+  oauthCodes: OAuthCode[];
   lastSyncAt: number | null;
 }
 
 export const emptyState = (): State => ({
-  version: 1, people: [], invites: [], sessions: [], tokens: [], locks: [], comments: [], proposals: [], log: [], requests: [], applicants: [], pairings: [], lastSyncAt: null
+  version: 1, people: [], invites: [], sessions: [], tokens: [], locks: [], comments: [], proposals: [], log: [], requests: [], applicants: [], pairings: [], oauthClients: [], oauthCodes: [], lastSyncAt: null
 });
 
 // A saved state is trusted only as far as its shape; anything missing starts empty.
@@ -161,7 +173,7 @@ export function normalizeState(raw: unknown): State {
   const s = emptyState();
   if (!raw || typeof raw !== "object") return s;
   const r = raw as Partial<State>;
-  for (const key of ["people", "invites", "sessions", "tokens", "locks", "comments", "proposals", "log", "requests", "applicants", "pairings"] as const) {
+  for (const key of ["people", "invites", "sessions", "tokens", "locks", "comments", "proposals", "log", "requests", "applicants", "pairings", "oauthClients", "oauthCodes"] as const) {
     if (Array.isArray(r[key])) (s[key] as unknown[]) = r[key] as unknown[];
   }
   s.lastSyncAt = typeof r.lastSyncAt === "number" ? r.lastSyncAt : null;
