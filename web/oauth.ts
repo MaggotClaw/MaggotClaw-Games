@@ -66,7 +66,10 @@ export function createOAuth(d: OAuthDeps) {
     service_documentation: `${base}/llms.txt`
   });
   const prMeta = () => ({ resource, authorization_servers: [base], bearer_methods_supported: ["header"], scopes_supported: ["instar"], resource_name: "Instar" });
-  const challenge = () => `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource"`;
+  // RFC 9728: the metadata for /mcp lives at the well-known address with the resource path after it.
+  const challenge = () => `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"`;
+  // RFC 8707: the only resource keys are for is /mcp (the site address is taken as the same thing).
+  const okResource = (r: string | null) => !r || r.replace(/\/$/, "") === resource || r.replace(/\/$/, "") === base;
 
   const oauthError = (res: ServerResponse, status: number, error: string, description: string) =>
     d.json(res, status, { error, error_description: description });
@@ -82,7 +85,7 @@ export function createOAuth(d: OAuthDeps) {
     if (!uris.length || !uris.every(okRedirect)) { d.strike(req, "oauth-register"); return oauthError(res, 400, "invalid_redirect_uri", "redirect_uris must be https addresses, or http on 127.0.0.1 or localhost."); }
     const auth = body.token_endpoint_auth_method;
     if (auth != null && auth !== "none") return oauthError(res, 400, "invalid_client_metadata", "Only public clients (token_endpoint_auth_method none, with PKCE) are taken.");
-    const name = String(body.client_name ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 60) || "An AI app";
+    const name = String(body.client_name ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 60) || "an AI app";
     // every registration counts, good or bad: at most 30 from one place in 15 minutes (review 2026-12-06)
     d.strike(req, "oauth-register");
     const client: OAuthClient = { id: `instar_app_${b64u(randomBytes(12))}`, name, redirectUris: uris, createdAt: Date.now(), lastUsedAt: null };
@@ -129,10 +132,10 @@ export function createOAuth(d: OAuthDeps) {
     const ask = checkAsk(q);
     if (typeof ask === "string") return d.send(res, 400, page("Cannot connect", `<h1>Cannot connect</h1><p>${esc(ask)}</p>`), "text/html; charset=utf-8");
     // A malformed ask is shown here, not sent back, so /authorize never works as a redirector (review 2026-12-06).
-    const fail = (_error: string, description: string) => d.send(res, 400, page("Cannot connect", `<h1>Cannot connect</h1><p>The app asked in a way Instar does not take. ${esc(description)}</p>`), "text/html; charset=utf-8");
+    const fail = (_error: string, description: string) => d.send(res, 400, page("Cannot connect", `<h1>Cannot connect</h1><p>This app needs an update before it can connect to Instar.</p><p class="muted">${esc(description)}</p><div class="oauth-actions"><a class="button" href="/">Back to Instar</a></div>`), "text/html; charset=utf-8");
     if (q.get("response_type") !== "code") return fail("unsupported_response_type", "Only response_type=code.");
     if (q.get("code_challenge_method") !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(ask.challenge)) return fail("invalid_request", "PKCE with S256 is required.");
-    if (ask.res && ask.res.replace(/\/$/, "") !== resource && ask.res.replace(/\/$/, "") !== base) return fail("invalid_target", `The resource is ${resource}.`);
+    if (!okResource(ask.res)) return fail("invalid_target", `The resource is ${resource}.`);
     const person = d.person(req);
     if (!person) return go(res, `/auth/mcg/start?next=${encodeURIComponent(url.pathname + url.search)}`);
     const host = new URL(ask.redirectUri).host;
@@ -142,6 +145,7 @@ export function createOAuth(d: OAuthDeps) {
     const hidden = ["client_id", "redirect_uri", "state", "code_challenge", "resource"].map((k) => `<input type="hidden" name="${k}" value="${esc(k === "redirect_uri" ? ask.redirectUri : q.get(k) || "")}">`).join("");
     return d.send(res, 200, page("Connect an AI app", [
       `<h1>Connect ${esc(ask.client.name)} to Instar</h1>`,
+      `<p class="muted">The app gave this name itself.</p>`,
       `<p>Signed in as <strong>${esc(person.name)}</strong> (${esc(person.role)}). After you press Allow, you go back to <strong>${esc(host)}</strong>.</p>`,
       `<form method="post" action="/authorize">${hidden}`,
       `<fieldset><legend>What may this AI do?</legend>`,
@@ -185,7 +189,10 @@ export function createOAuth(d: OAuthDeps) {
       t.hash = sha256(access); t.refreshHash = sha256(refresh); t.accessUntil = Date.now() + OAUTH_ACCESS_HOURS * 3600_000;
       return { access_token: access, token_type: "Bearer", expires_in: OAUTH_ACCESS_HOURS * 3600, refresh_token: refresh, scope: "instar" };
     };
-    const bad = (e: string, m: string) => { d.strike(req, "oauth-token"); return oauthError(res, 400, e, m); };
+    // Only wrong codes count toward the lockout. A refresh key is too long to guess, and claude.ai's connectors
+    // share their addresses, so one person's stale refresh must not lock out everyone's (review 2026-12-06).
+    const bad = (e: string, m: string, count = true) => { if (count) d.strike(req, "oauth-token"); return oauthError(res, 400, e, m); };
+    if (!okResource(q.get("resource"))) return oauthError(res, 400, "invalid_target", `The resource is ${resource}.`);
 
     if (grant === "authorization_code") {
       const out = d.mutate((s) => {
@@ -197,10 +204,15 @@ export function createOAuth(d: OAuthDeps) {
         if (s256(q.get("code_verifier") || "") !== c.challenge) return "code_verifier does not match.";
         const person = s.people.find((x) => x.id === c.personId && !x.removed);
         if (!person) return "The person who allowed this is no longer on Instar's list.";
-        if (s.tokens.filter((t) => t.personId === person.id && !t.revoked && !(t.expiresAt && t.expiresAt <= Date.now())).length >= d.maxSignins)
-          return `${person.name} already has ${d.maxSignins} AI sign-ins working. Switch one off in Settings first.`;
         const client = s.oauthClients.find((x) => x.id === c.clientId);
         if (!client) return "This app is no longer known to Instar. Remove the connector and add it again.";
+        // Connecting the same app again replaces the person's older sign-in for it, so Settings shows one (review 2026-12-06).
+        for (const old of s.tokens.filter((t) => t.kind === "ai" && !t.revoked && t.personId === person.id && t.oauthClientId === client.id)) {
+          old.revoked = true; old.revokedAt = Date.now(); old.revokedBy = person.name;
+          s.locks = s.locks.filter((l) => l.holderId !== `ai:${old.id}`);
+        }
+        if (s.tokens.filter((t) => t.personId === person.id && !t.revoked && !(t.expiresAt && t.expiresAt <= Date.now())).length >= d.maxSignins)
+          return `${person.name} already has ${d.maxSignins} AI sign-ins working. Switch one off in Settings first.`;
         client.lastUsedAt = Date.now();
         const t: Token = { id: d.newId(), name: client.name, kind: "ai", hash: "", createdBy: person.name, createdAt: Date.now(), lastUsedAt: null, level: c.level, personId: person.id, expiresAt: null, label: `Connected app ${client.name}`, oauthClientId: client.id };
         const keys = issue(t);
@@ -218,7 +230,7 @@ export function createOAuth(d: OAuthDeps) {
         if (!s.people.some((x) => x.id === t.personId && !x.removed)) return "The person who allowed this is no longer on Instar's list.";
         return issue(t);
       });
-      return typeof out === "string" ? bad("invalid_grant", out) : d.json(res, 200, out);
+      return typeof out === "string" ? bad("invalid_grant", out, false) : d.json(res, 200, out);
     }
     return oauthError(res, 400, "unsupported_grant_type", "grant_type must be authorization_code or refresh_token.");
   }

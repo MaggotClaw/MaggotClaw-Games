@@ -164,6 +164,18 @@ export interface State {
   lastSyncAt: number | null;
 }
 
+// A chapter held by an AI sign-in that was switched off, ran out, or whose person was removed is free again
+// (review 2026-12-06): such a lock is ignored everywhere and dropped at the next check-out or check-in.
+export function liveLocks(s: State): Lock[] {
+  return s.locks.filter((l) => {
+    if (!l.holderId.startsWith("ai:")) return true;
+    const t = s.tokens.find((x) => `ai:${x.id}` === l.holderId);
+    if (!t) return true;
+    if (t.revoked || (t.expiresAt && t.expiresAt <= Date.now())) return false;
+    return !(t.personId && s.people.some((p) => p.id === t.personId && p.removed));
+  });
+}
+
 export const emptyState = (): State => ({
   version: 1, people: [], invites: [], sessions: [], tokens: [], locks: [], comments: [], proposals: [], log: [], requests: [], applicants: [], pairings: [], oauthClients: [], oauthCodes: [], lastSyncAt: null
 });
@@ -288,7 +300,7 @@ export function createInstar(io: InstarIO) {
   // whose Reader Copy has real text (ready); the rest show as "not ready yet".
   function chapters(role: Role): Array<ChapterSummary & { lockedBy: string | null; ready: boolean }> {
     manifestFiles();
-    const locks = io.state().locks;
+    const locks = liveLocks(io.state());
     const list = wrap(() => door.listChapters());
     return list.map((c) => {
       const lock = locks.find((l) => l.chapter === c.chapter);
@@ -323,7 +335,7 @@ export function createInstar(io: InstarIO) {
       if (!readable(role, n)) throw new WebError(`Chapter ${String(args.chapter)} is not ready to read yet.`, 404);
     }
     const result = wrap(() => door.readChapter(args));
-    const lock = io.state().locks.find((l) => l.chapter === result.chapter);
+    const lock = liveLocks(io.state()).find((l) => l.chapter === result.chapter);
     const text = result.readFrom.startsWith("03 AI Context/") ? stripContextWrapper(result.text) : result.text;
     return { ...result, text, lockedBy: lock ? lock.holderName : null };
   }
@@ -381,6 +393,7 @@ export function createInstar(io: InstarIO) {
     const chapter = Number(chapterArg);
     if (!Number.isInteger(chapter) || chapter < 1 || !chapterExists(chapter)) throw new WebError(`There is no chapter ${String(chapterArg)}.`, 404);
     return mutate((s) => {
+      s.locks = liveLocks(s);
       const held = s.locks.find((l) => l.chapter === chapter);
       if (held && held.holderId !== actor.id) throw new WebError(`Chapter ${chapter} is checked out by ${held.holderName}.`, 409);
       if (held) return { chapter, holder: held.holderName, since: held.since, already: true };
@@ -395,6 +408,7 @@ export function createInstar(io: InstarIO) {
   function checkin(actor: Actor, chapterArg: unknown, force = false) {
     const chapter = Number(chapterArg);
     return mutate((s) => {
+      s.locks = liveLocks(s);
       const i = s.locks.findIndex((l) => l.chapter === chapter);
       if (i < 0) return { chapter, released: false, holder: null };
       const lock = s.locks[i];
@@ -408,7 +422,7 @@ export function createInstar(io: InstarIO) {
   }
 
   function whoHas(chapterArg?: unknown) {
-    const locks = io.state().locks.map((l) => ({ chapter: l.chapter, holder: l.holderName, kind: l.holderKind, since: new Date(l.since).toISOString() }));
+    const locks = liveLocks(io.state()).map((l) => ({ chapter: l.chapter, holder: l.holderName, kind: l.holderKind, since: new Date(l.since).toISOString() }));
     if (chapterArg == null || chapterArg === "") return locks.sort((a, b) => a.chapter - b.chapter);
     const n = Number(chapterArg);
     return locks.filter((l) => l.chapter === n);
@@ -465,7 +479,7 @@ export function createInstar(io: InstarIO) {
   function propose(actor: Actor, input: { chapter?: unknown; part?: unknown; segment?: unknown; text?: unknown; note?: unknown }) {
     if (!atLeast(actor.role, "editor")) throw new WebError("Only the author and editors can propose changes.", 403);
     const chapter = Number(input.chapter);
-    const lock = io.state().locks.find((l) => l.chapter === chapter);
+    const lock = liveLocks(io.state()).find((l) => l.chapter === chapter);
     if (!lock || lock.holderId !== actor.id) {
       throw new WebError(lock ? `Chapter ${chapter} is checked out by ${lock.holderName}, not you.` : `Check chapter ${chapter} out first.`, 409);
     }
@@ -613,7 +627,7 @@ export function createInstar(io: InstarIO) {
       bookOnServer: m != null,
       chapters: m ? (actor ? chapters(actor.role).length : null) : 0,
       lastSyncAt: s.lastSyncAt ? new Date(s.lastSyncAt).toISOString() : null,
-      checkedOut: s.locks.length,
+      checkedOut: liveLocks(s).length,
       waitingChanges: s.proposals.filter((p) => p.status === "waiting").length,
       waitingRequests: actor && mayHandle(actor) ? s.requests.filter((r) => r.status === "waiting").length : undefined,
       you: actor ? { name: actor.name, role: actor.role, kind: actor.kind } : null,

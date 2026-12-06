@@ -2,7 +2,17 @@
 
 Instar is a book program. It has a website (instar.maggotclawgames.com) and a desktop program for Windows. This page says how to let an AI such as Claude read your book in Instar, how to check it works, and how to take the access away again. It takes about five minutes.
 
-## The quick way (web, about one minute)
+## The easiest way, claude.ai or Claude app (about one minute)
+
+1. In claude.ai, open **Settings**, **Connectors**, **Add custom connector**.
+2. Name it Instar and paste `https://instar.maggotclawgames.com/mcp` as the address. Press **Add**, then **Connect**.
+3. Instar opens. Sign in if asked. The page says "Connect Claude to Instar".
+4. Pick **Full access** (the default) or **Read only**, and press **Allow**.
+5. You are back in Claude, and Instar's tools are on. Ask it "list the chapters of my book".
+
+It shows in Instar under **Settings**, **Your AIs** as "Connected app Claude", with **What it did** and **Switch off**. Connecting the same app again replaces the older sign-in. Any other AI app that can sign in to an MCP server (OAuth) works the same way.
+
+## The quick way with a pairing code (web, about one minute)
 
 1. Sign in at https://instar.maggotclawgames.com and open **Settings**.
 2. Under **Give your AI access**, type a name for the AI (for example "Claude on my PC").
@@ -21,7 +31,8 @@ The rest of this page is the longer way, for keeping a key in Windows Credential
 
 | Way in | What it sees | Needs |
 | --- | --- | --- |
-| Web, pairing code (best) | What its person sees, as full access or read only | A code from Settings, Give your AI access |
+| claude.ai connector (best for Claude) | What its person sees, as full access or read only | The address above and Allow |
+| Web, pairing code | What its person sees, as full access or read only | A code from Settings, Give your AI access |
 | Desktop door (offline) | The book copy on your own PC, read only | The desktop program and Node.js |
 | Look into the desktop program | The words and a picture of the open Instar window, and it can press its buttons | The desktop program started with instar-start.ps1 |
 | Screen (last resort) | Whatever is on your screen | Your AI app's own screen or computer-use permission |

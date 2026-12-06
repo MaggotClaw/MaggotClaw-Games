@@ -18,7 +18,20 @@ Roles. **Reader** reads finished chapters. **Editor** also reads drafts and the 
 | Log | `#/log` | owner | What people and AIs did, newest first. | `read_log` |
 | Settings | `#/settings` | everyone | **Give your AI access** (make a pairing code, your AIs, What it did, New code, Switch off) and **Appearance** (Light, Dark, System). | none, people only |
 
+| Connect an AI app | `/authorize` | everyone, when an AI app asks | Says which app wants in and where you go back to. Pick Full access or Read only, press Allow or Cancel. | the app does this with OAuth, see below |
+
 A page someone may not open, or one that does not exist, shows a short note and the chapter list.
+
+## Doors for AI apps
+
+| Address | What |
+| --- | --- |
+| `/mcp` | The MCP server. Needs a key; without one it answers 401 and points to the sign-in pages. |
+| `/.well-known/oauth-protected-resource/mcp` | Says `/mcp` is signed in through Instar. |
+| `/.well-known/oauth-authorization-server` | Where to register, ask and trade the code. |
+| `/register`, `/authorize`, `/token` | Sign in with Instar (OAuth 2.1, PKCE S256). Each Allow is one AI sign-in in Settings. |
+| `/ai/pair` | Trade a pairing code for a key. |
+| `/ai/index.md`, `/llms.txt` | Plain text for AIs. |
 
 ## Never open to an AI
 

@@ -69,6 +69,12 @@ const TYPES: Record<string, string> = {
 // Pages carry no inline script, so the policy can be strict.
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://account.maggotclawgames.com";
 
+// Where to go after sign-in: only a path on this site. No "//" and no backslash, which some browsers read as "//" (review 2026-12-06).
+export function safeNext(raw: string | null): string {
+  const n = raw || "/";
+  return n.startsWith("/") && !n.startsWith("//") && !n.includes("\\") ? n : "/";
+}
+
 export function createWebServer(opts: WebOptions) {
   const store = createStore(opts.dataDir, opts.localBook);
   const secure = opts.publicUrl.startsWith("https://");
@@ -711,7 +717,7 @@ export function createWebServer(opts: WebOptions) {
       if (!mcg.enabled()) return redirect(res, "/?e=mcg-off");
       if (limited(req, "signin", 20)) return send(res, 429, "Too many refused sign-ins from here. Wait 15 minutes.", "text/plain");
       const invite = url.searchParams.get("invite");
-      const next = (url.searchParams.get("next") || "/").startsWith("/") && !(url.searchParams.get("next") || "").startsWith("//") ? url.searchParams.get("next") || "/" : "/";
+      const next = safeNext(url.searchParams.get("next"));
       if (invite) { const problem = inviteProblem(store.load(), invite); if (problem) return redirect(res, `/invite#${encodeURIComponent(invite)}`); }
       const { id, url: to } = mcg.start(next, invite);
       return redirect(res, to, { "set-cookie": cookie(PRE, id, 600) });

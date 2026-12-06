@@ -6,7 +6,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createWebServer } from "../web/server.ts";
+import { createWebServer, safeNext } from "../web/server.ts";
+import { emptyState, liveLocks } from "../web/core.ts";
 
 const CALLBACK = "https://claude.ai/api/mcp/auth_callback";
 const b64u = (b: Buffer) => b.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -57,7 +58,7 @@ describe("Sign in with Instar for AI apps", () => {
       for (const method of ["initialize", "tools/list"]) {
         const r = await t.mcp(null, method);
         expect(r.status).toBe(401);
-        expect(r.headers.get("www-authenticate")).toBe('Bearer resource_metadata="http://127.0.0.1/.well-known/oauth-protected-resource"');
+        expect(r.headers.get("www-authenticate")).toBe('Bearer resource_metadata="http://127.0.0.1/.well-known/oauth-protected-resource/mcp"');
       }
       const pr = await (await fetch(`${t.base}/.well-known/oauth-protected-resource/mcp`)).json();
       expect(pr).toMatchObject({ resource: "http://127.0.0.1/mcp", authorization_servers: ["http://127.0.0.1"] });
@@ -186,6 +187,56 @@ describe("Sign in with Instar for AI apps", () => {
       q.set("response_type", "code"); q.set("code_challenge_method", "plain");
       expect((await fetch(`${t.base}/authorize?${q}`, { redirect: "manual" })).status).toBe(400);
     } finally { t.stop(); }
+  });
+
+  it("keys are only for /mcp, and connecting the same app again replaces the older sign-in", async () => {
+    const t = await start();
+    try {
+      const owner = await t.person("Maggot", "owner");
+      const c = await t.connect(owner);
+      const wrongRes = await t.token({ grant_type: "authorization_code", code: c.code!, client_id: c.reg.client_id, redirect_uri: CALLBACK, code_verifier: c.verifier, resource: "https://other.example/mcp" });
+      expect(wrongRes.status).toBe(400);
+      expect((await wrongRes.json()).error).toBe("invalid_target");
+      const got = await (await t.token({ grant_type: "authorization_code", code: c.code!, client_id: c.reg.client_id, redirect_uri: CALLBACK, code_verifier: c.verifier, resource: "http://127.0.0.1/mcp" })).json();
+      expect(got.access_token).toBeTruthy();
+
+      // the same app (same client_id) asks again: the older sign-in is switched off, Settings shows one working
+      const verifier = b64u(randomBytes(32));
+      const challenge = b64u(createHash("sha256").update(verifier).digest());
+      const allow = await fetch(`${t.base}/authorize`, {
+        method: "POST", redirect: "manual",
+        headers: { cookie: owner.cookie, "content-type": "application/x-www-form-urlencoded", origin: t.base, "sec-fetch-site": "same-origin" },
+        body: new URLSearchParams({ client_id: c.reg.client_id, redirect_uri: CALLBACK, state: "s", code_challenge: challenge, answer: "allow" }).toString()
+      });
+      const code = new URL(allow.headers.get("location")!).searchParams.get("code")!;
+      const again = await (await t.token({ grant_type: "authorization_code", code, client_id: c.reg.client_id, redirect_uri: CALLBACK, code_verifier: verifier })).json();
+      expect((await t.mcp(got.access_token, "tools/list")).status).toBe(401);
+      expect((await t.mcp(again.access_token, "tools/list")).status).toBe(200);
+      const view = await (await owner.get("/api/ai-access")).json();
+      expect(view.signins.filter((x: { name: string; state: string }) => x.name === "Claude" && x.state === "working")).toHaveLength(1);
+
+      // a stale refresh key from a shared address does not lock out the next one
+      for (let i = 0; i < 25; i++) expect((await t.token({ grant_type: "refresh_token", refresh_token: "instar_refresh_nope" })).status).toBe(400);
+      expect((await t.token({ grant_type: "refresh_token", refresh_token: again.refresh_token })).status).toBe(200);
+    } finally { t.stop(); }
+  });
+
+  it("sign-in never goes on to another site", () => {
+    expect(safeNext("/authorize?x=1")).toBe("/authorize?x=1");
+    expect(safeNext("/\\evil.example")).toBe("/");
+    expect(safeNext("//evil.example")).toBe("/");
+    expect(safeNext("https://evil.example")).toBe("/");
+    expect(safeNext(null)).toBe("/");
+  });
+
+  it("a chapter held by an AI sign-in that ended is free again", () => {
+    const s = emptyState();
+    s.people.push({ id: "p1", name: "Ed", role: "editor", removed: true } as never);
+    s.tokens.push({ id: "off", kind: "ai", revoked: true } as never, { id: "late", kind: "ai", expiresAt: Date.now() - 1 } as never,
+      { id: "gone", kind: "ai", personId: "p1" } as never, { id: "ok", kind: "ai" } as never);
+    for (const [i, id] of ["off", "late", "gone", "ok"].entries()) s.locks.push({ chapter: i + 1, holderId: `ai:${id}`, holderName: id, holderKind: "ai", since: 0 });
+    s.locks.push({ chapter: 9, holderId: "p2", holderName: "Ann", holderKind: "person", since: 0 });
+    expect(liveLocks(s).map((l) => l.chapter)).toEqual([4, 9]);
   });
 
   it("the Allow answer must come from Instar's own page", async () => {
