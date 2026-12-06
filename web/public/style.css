@@ -195,3 +195,8 @@ button:active:not(:disabled), .button:active { transform: scale(.98); }
 .actions.more { display: flex; flex-wrap: wrap; gap: var(--space-4); }
 .foot-links { display: inline-flex; gap: var(--space-3); margin-left: var(--space-3); }
 .foot a, .actions.more a { color: var(--color-accent, inherit); }
+/* Settings, Give your AI access (2026-12-06) */
+.steps { margin: var(--space-3) 0 var(--space-4); padding-left: var(--space-6); }
+.steps li { margin: var(--space-2) 0; }
+.card .card.signin { background: var(--color-surface-2); margin: var(--space-3) 0; }
+.ailog .list { max-height: 320px; overflow: auto; }

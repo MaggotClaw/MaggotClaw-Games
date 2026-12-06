@@ -3,7 +3,7 @@
 // and sentence comments line up the same way they do in Reader Mode.
 //
 // Screens (hash routes): #/ chapters, #/read/<n>, #/edit/<n>, #/codex,
-// #/codex/<key>, #/review, #/people, #/log. /invite#<code> is the invitation.
+// #/codex/<key>, #/review, #/people, #/log, #/settings. /invite#<code> is the invitation.
 
 import { segmentDocument, unwrapHardLines } from "../../src/segmenter.ts";
 import type { Segment } from "../../src/types.ts";
@@ -63,12 +63,14 @@ const isOwner = () => me.person?.role === "owner";
 
 function frame(title: string, ...content: Child[]) {
   speech.stop();
+  document.title = `${title} // Instar`;
   const nav = me.person ? h("nav", { class: "nav", "aria-label": "Main" },
     h("a", { href: "#/" }, "Chapters"),
     isEditor() && h("a", { href: "#/codex" }, "Codex"),
     isOwner() && h("a", { href: "#/review" }, "Review"),
     isOwner() && h("a", { href: "#/people" }, "People", me.waitingRequests ? h("span", { class: "chip badge", title: "access requests waiting" }, String(me.waitingRequests)) : null),
     isOwner() && h("a", { href: "#/log" }, "Log"),
+    h("a", { href: "#/settings" }, "Settings"),
     h("span", { class: "who" }, `${me.person.name} // ${me.person.role}`),
     h("button", { "data-mc-theme-toggle": "" }),
     h("button", { class: "ghost", onclick: async () => { await api("/api/logout", { body: {} }); location.href = "/"; } }, "Sign out")
@@ -217,8 +219,8 @@ async function chapters() {
       isOwner() && me.waitingRequests ? h("div", { class: "card request" }, `${me.waitingRequests} ${me.waitingRequests === 1 ? "person is" : "people are"} asking to be let in. `, h("a", { href: "#/people" }, "See the requests")) : null,
       isEditor() && h("p", { class: "muted" }, `Book last sent up from the author's PC: ${status.lastSyncAt ? when(Date.parse(status.lastSyncAt)) : "never"}.${status.waitingChanges ? ` ${status.waitingChanges} proposed change(s) waiting.` : ""}`),
       list.length ? h("div", { class: "grid" }, ...cards) : h("div", { class: "card" }, "No chapter is ready to read yet."),
-      appearance());
-  } catch (err) { frame("Chapters", errorBox(err), appearance()); }
+      null);
+  } catch (err) { frame("Chapters", errorBox(err)); }
 }
 
 // ---- read-aloud (the browser's own voices; nothing leaves the device) ------------------------
@@ -576,7 +578,8 @@ async function people(justMade?: { label: string; secret: string }) {
         })),
         d.invites.length > 0 && h("div", {}, h("h3", {}, "Open invitations"), ...d.invites.map((i) => h("div", { class: "row" }, `${i.name} (${i.role}) until ${when(i.expiresAt)}`,
           h("button", { class: "ghost", onclick: async () => { await api(`/api/invites/${i.id}/cancel`, { body: {} }); people(); } }, "Cancel"))))),
-      h("section", { class: "card" }, h("h3", {}, "Tokens - the AI door and the book sync"),
+      h("section", { class: "card" }, h("h3", {}, "Book sync key and older AI keys"),
+        h("p", {}, "To give an AI access, use ", h("a", { href: "#/settings" }, "Settings, Give your AI access"), ". This part is for the key the author's PC uses to send the book up, and for AI keys made before Settings had it."),
         h("p", { class: "muted" }, `AI door: ${location.origin}/llms.txt tells AIs the way in. With a key, Markdown at ${location.origin}/ai/index.md or MCP at ${location.origin}/mcp, header "Authorization: Bearer <key>". A read-only key can only read, as a reader or as an editor. A full key can also check chapters out and propose changes, and you still approve every change.`),
         h("div", { class: "toolbar" }, tname, tkind,
           h("label", { class: "check", title: "Off unless you tick it. Lets this AI list and approve/turn down access requests on your word (never make an owner)." }, tmay, "may handle access requests"),
@@ -597,6 +600,95 @@ async function changeLog() {
   } catch (err) { frame("Log", errorBox(err)); }
 }
 
+// ---- Settings: Give your AI access and Appearance (2026-12-06) ---------------------------------------
+// A one-time code the AI trades for its own sign-in. Every AI is listed with its level, end date, log and an off switch.
+
+interface SignIn { id: string; name: string; label: string | null; level: "full" | "read"; role: Role; for: string; createdAt: number; lastUsedAt: number | null; expiresAt: number | null; state: string; revokedAt: number | null; revokedBy: string | null; oldKey: boolean }
+interface AiAccess { levels: Record<string, string>; codeMinutes: number; endDays: number[]; signins: SignIn[]; codes: Array<{ id: string; label: string; level: string; for: string; expiresAt: number }> }
+interface NewCode { id: string; code: string; label: string; level: string; days: number | null; expiresAt: number }
+
+const levelName = (l: string) => l === "read" ? "Read only" : "Full access";
+const messageForAi = (code: string) =>
+  `Connect to my Instar (${location.origin}). Read ${location.origin}/llms.txt, then trade this one-time code at ${location.origin}/ai/pair for your own sign-in within 10 minutes. Code: ${code}`;
+
+async function settings(justMade?: NewCode) {
+  frame("Settings", skeleton());
+  try {
+    const d = await api<AiAccess>("/api/ai-access");
+    const copy = (text: string, what: string) => navigator.clipboard.writeText(text).then(() => notice(`${what} copied.`, "ok"), () => notice("Copy did not work. Select the text and copy it yourself."));
+
+    const made = justMade ? h("div", { class: "card ok", role: "status" },
+      h("p", {}, h("strong", {}, `Code for "${justMade.label}", ${levelName(justMade.level).toLowerCase()}. `), `It is shown only now and works once, until ${when(justMade.expiresAt)}.`),
+      h("code", { class: "secret" }, justMade.code),
+      h("div", { class: "toolbar" },
+        h("button", { class: "primary", onclick: () => copy(messageForAi(justMade.code), "Message for your AI") }, "Copy message for your AI"),
+        h("button", { onclick: () => copy(justMade.code, "Code") }, "Copy code only")),
+      h("p", {}, "Paste the message into your chat with your AI. It does the rest.")) : null;
+
+    const label = h("input", { type: "text", "aria-label": "Name for this AI", placeholder: "Name for this AI, e.g. Claude on my PC", maxlength: "40" });
+    const level = h("select", { "aria-label": "How much it may do" },
+      h("option", { value: "full", selected: true }, "Full access, it may do what you may do"),
+      h("option", { value: "read" }, "Read only, it may read and change nothing"));
+    const days = h("select", { "aria-label": "How long the sign-in lasts" },
+      h("option", { value: "never", selected: true }, "Until I switch it off"),
+      ...d.endDays.map((n) => h("option", { value: String(n) }, n === 1 ? "1 day" : n === 365 ? "1 year" : `${n} days`)));
+    const make = h("button", { class: "primary", onclick: async () => {
+      make.setAttribute("disabled", "");
+      try { settings(await api<NewCode>("/api/ai-access/codes", { body: { label: label.value, level: level.value, days: days.value } })); }
+      catch (err) { notice((err as Error).message); make.removeAttribute("disabled"); }
+    } }, "Make a code");
+
+    const act = async (path: string, done: string) => {
+      try { const r = await api<NewCode | SignIn>(path, { body: {} }); notice(done, "ok"); settings("code" in r ? r : undefined); } catch (err) { notice((err as Error).message); }
+    };
+    const row = (s: SignIn) => {
+      const logBox = h("div", { class: "ailog" });
+      const working = s.state === "working";
+      return h("div", { class: "card signin" },
+        h("div", { class: "row" }, h("strong", {}, s.name),
+          h("span", { class: "chip" }, levelName(s.level)),
+          h("span", { class: `chip ${working ? "ai" : "lock"}` }, s.state),
+          isOwner() && h("span", { class: "muted" }, `for ${s.for} (${s.role})`)),
+        h("p", { class: "muted" }, [
+          `Made ${when(s.createdAt)}`,
+          `last used ${s.lastUsedAt ? when(s.lastUsedAt) : "never"}`,
+          s.expiresAt ? `${working ? "ends" : "ended"} ${when(s.expiresAt)}` : "no end date",
+          s.revokedAt ? `switched off ${when(s.revokedAt)}${s.revokedBy ? ` by ${s.revokedBy}` : ""}` : "",
+          s.oldKey ? "older key made on People" : ""
+        ].filter(Boolean).join(" · ")),
+        h("div", { class: "toolbar" },
+          h("button", { onclick: async () => {
+            if (logBox.childElementCount) { logBox.replaceChildren(); return; }
+            try {
+              const rows = await api<Array<{ at: number; action: string; detail: string }>>(`/api/ai-access/${s.id}/log`);
+              logBox.replaceChildren(rows.length ? h("div", { class: "list" }, ...rows.map((r) => h("div", { class: "row" }, h("span", { class: "muted" }, when(r.at)), h("strong", {}, r.action), ` ${r.detail}`))) : h("p", { class: "muted" }, "Nothing yet."));
+            } catch (err) { notice((err as Error).message); }
+          } }, "What it did"),
+          working && h("button", { onclick: () => { if (confirm(`Switch "${s.name}" off and make a new code for it?`)) act(`/api/ai-access/${s.id}/new-code`, `"${s.name}" switched off. New code below.`); } }, "New code"),
+          working && h("button", { class: "ghost", onclick: () => { if (confirm(`Switch "${s.name}" off? It stops at once.`)) act(`/api/ai-access/${s.id}/switch-off`, `"${s.name}" is switched off.`); } }, "Switch off")),
+        logBox);
+    };
+
+    frame("Settings",
+      made,
+      h("section", { class: "card", id: "ai-access" }, h("h2", {}, "Give your AI access"),
+        h("p", {}, "Let your AI (Claude, ChatGPT or another) work in Instar for you."),
+        h("ol", { class: "steps" },
+          h("li", {}, "Pick how much it may do and how long, then press Make a code."),
+          h("li", {}, "Press Copy message for your AI and paste it into your chat with your AI."),
+          h("li", {}, `Your AI trades the code for its own sign-in within ${d.codeMinutes} minutes. The code then stops working.`),
+          h("li", {}, "Your AI shows up below. See what it did, or switch it off any time.")),
+        h("p", { class: "muted" }, `${d.levels.full} ${d.levels.read} An AI never gets more than you have.`),
+        h("div", { class: "toolbar" }, label, level, days, make)),
+      d.codes.length > 0 && h("section", { class: "card" }, h("h3", {}, "Codes not used yet"),
+        ...d.codes.map((c) => h("div", { class: "row" }, h("strong", {}, c.label), h("span", { class: "chip" }, levelName(c.level)), isOwner() && h("span", { class: "muted" }, `by ${c.for}`), h("span", { class: "muted" }, `works until ${when(c.expiresAt)}`),
+          h("button", { class: "ghost", onclick: () => act(`/api/ai-access/codes/${c.id}/cancel`, "Code cancelled.") }, "Cancel")))),
+      h("section", { class: "card" }, h("h3", {}, `Your AIs (${d.signins.filter((s) => s.state === "working").length} working)`),
+        ...(d.signins.length ? d.signins.map(row) : [h("p", { class: "muted" }, "No AI has access yet.")])),
+      appearance());
+  } catch (err) { frame("Settings", errorBox(err), appearance()); }
+}
+
 // ---- router -------------------------------------------------------------------------------
 
 async function route() {
@@ -612,6 +704,7 @@ async function route() {
   if (path === "/review" && isOwner()) return review();
   if (path === "/people" && isOwner()) return people();
   if (path === "/log" && isOwner()) return changeLog();
+  if (path === "/settings") return settings();
   return chapters();
 }
 
