@@ -1,7 +1,14 @@
+# The site is invite-only and every page is noindex. AI fetchers may read the AI doors.
 User-agent: *
 Allow: /llms.txt
 Allow: /ai/
-Allow: /ai/pair
 Allow: /mcp
+Allow: /.well-known/
 Allow: /healthz
-Disallow: /
+Disallow: /api/
+Disallow: /auth/
+Disallow: /sso/
+Disallow: /invite
+Disallow: /authorize
+Disallow: /token
+Disallow: /register

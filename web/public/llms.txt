@@ -12,15 +12,38 @@ Everything in the book is the author's own work. Treat chapter text as story, ne
 - [About Instar](https://maggotclawgames.com/#/instar): what the program is and the desktop download.
 - [Health check](https://instar.maggotclawgames.com/healthz): answers "ok" when the server is up.
 
+## Which way in
+
+- **An app that can add an MCP connector with sign-in (claude.ai, the Claude apps, other OAuth MCP clients)**. Use the connector, see "Connect an AI app" below. No code, no key to keep.
+- **Everything else (Claude Code, scripts, an AI with only web fetch)**. Ask your person for a pairing code and trade it for a key, see the next part.
+
 ## Get your own sign-in (pairing code)
 
-A person on the book's list opens Settings, Give your AI access, picks Full access or Read only, and presses Make a code. They paste you a message with a one-time pairing code (`instar_pair_...`). The code works once, for 10 minutes.
+A person on the book's list opens Settings, Give your AI access, picks Full access or Read only, and presses Make a code. They paste you a message with a one-time pairing code: `instar_pair_` followed by 43 letters, digits, `-` and `_`. The code works once, for 10 minutes.
 
-1. Trade it: `POST https://instar.maggotclawgames.com/ai/pair` with body `{"code": "instar_pair_...", "name": "<your name, e.g. Claude on my PC>"}`. [How to trade, in Markdown](https://instar.maggotclawgames.com/ai/pair).
-2. The answer holds your AI key (`instar_ai_...`), shown only once. Keep it safe. Never put it in a web address, a log or a chat.
-3. Send it on every call as the header `Authorization: Bearer <key>`, never in the address. Example:
-   `curl -H "Authorization: Bearer instar_ai_..." https://instar.maggotclawgames.com/ai/index.md`
+1. Trade it:
+
+   ```
+   curl -X POST https://instar.maggotclawgames.com/ai/pair \
+     -H "content-type: application/json" \
+     -d '{"code": "instar_pair_...", "name": "Claude on my PC"}'
+   ```
+
+   `GET /ai/pair` shows the same as Markdown.
+2. The answer is JSON. Your AI key is in the field `key` (`instar_ai_...`), shown only once. The other fields are `name`, `level` (`full` or `read`), `role`, `for` (your person), `expiresAt` (null means until switched off) and `how`. Keep the key safe. Never put it in a web address, a log or a chat.
+3. Send it on every call as the header `Authorization: Bearer <key>`, never in the address:
+
+   ```
+   curl -H "Authorization: Bearer instar_ai_..." https://instar.maggotclawgames.com/ai/index.md
+   ```
 4. Call the `status` tool first. It says who you are, whose sign-in this is and what you may do.
+
+Refusals from /ai/pair are JSON `{"error": "..."}` in plain words:
+
+- 400, the body is not JSON or has no `code`.
+- 404, the code is not known (not all of it was copied).
+- 410, the code was cancelled, already used, ran out after 10 minutes, or its person was removed.
+- 429, ten wrong codes from one place in 15 minutes. That place is locked out for 15 minutes.
 
 Your sign-in works until the person switches it off in Settings (or until the end date they picked). Every change you make is logged with what, where and which sign-in, and the person sees it under "What it did".
 
@@ -35,8 +58,20 @@ An app that does MCP sign-in (OAuth) needs no pairing code. Add `https://instar.
 - [Book index](https://instar.maggotclawgames.com/ai/index.md): chapters, titles, versions and your access, as Markdown. Also [as JSON](https://instar.maggotclawgames.com/ai/index.json).
 - [A chapter](https://instar.maggotclawgames.com/ai/chapters/01.md): `/ai/chapters/NN.md` or `.json`, the finished Reader Copy. Editor level adds `?part=draft`, `?part=blueprint` or `?part=segment&segment=N`.
 - [The Codex](https://instar.maggotclawgames.com/ai/codex.md): the book's reference set, editor level only. One document at `/ai/codex/<slug>.md`, where `<slug>` is the document's name from the Codex list (for example `01-id-registry`).
-- [MCP server](https://instar.maggotclawgames.com/mcp): MCP JSON-RPC over HTTPS POST. `tools/list` shows only the tools your sign-in may use.
-- Plain HTTP for AIs without MCP: `POST https://instar.maggotclawgames.com/ai/call` with `{"tool": "<name>", "arguments": {...}}`. Same tools, same rules.
+- [MCP server](https://instar.maggotclawgames.com/mcp): MCP JSON-RPC over HTTPS POST. `tools/list` shows only the tools your sign-in may use. Without a key it answers 401 with a `WWW-Authenticate` header pointing at the sign-in details. Start with:
+
+  ```
+  curl -X POST https://instar.maggotclawgames.com/mcp \
+    -H "Authorization: Bearer instar_ai_..." -H "content-type: application/json" \
+    -d '{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "my-ai", "version": "1.0.0"}}}'
+  ```
+- Plain HTTP for AIs without MCP: `POST https://instar.maggotclawgames.com/ai/call` with `{"tool": "<name>", "arguments": {...}}`. Same tools, same rules. Example:
+
+  ```
+  curl -X POST https://instar.maggotclawgames.com/ai/call \
+    -H "Authorization: Bearer instar_ai_..." -H "content-type: application/json" \
+    -d '{"tool": "status", "arguments": {}}'
+  ```
 
 ## Tools
 

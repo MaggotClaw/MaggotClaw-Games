@@ -387,8 +387,11 @@ export function createWebServer(opts: WebOptions) {
     `A person gave you a one-time code that starts with ${PAIR_PREFIX}. It works once, for ${PAIR_MINUTES} minutes.`, "",
     "POST this JSON to this address:", "",
     "```", `POST ${publicUrl}/ai/pair`, "content-type: application/json", "", `{"code": "${PAIR_PREFIX}...", "name": "Claude on MCG"}`, "```", "",
-    "The answer holds your own key. It is shown once. Keep it, and send it as the header Authorization: Bearer <key> from then on.",
-    `Then call the status tool (MCP at ${publicUrl}/mcp, or POST {"tool": "status"} to ${publicUrl}/ai/call). Full details at ${publicUrl}/llms.txt`, ""
+    "The answer is JSON. Your key is in the field `key` (it starts with instar_ai_). It is shown once. Keep it, and send it as the header Authorization: Bearer <key> from then on, never in the address.",
+    "The other fields are name, level (full or read), role, for (your person), expiresAt (null means until switched off) and how.", "",
+    "Refusals are JSON {\"error\": \"...\"}. 400 the body is not JSON or has no code. 404 the code is not known. 410 the code was cancelled, already used, ran out or its person was removed. 429 too many wrong codes from here, wait 15 minutes.", "",
+    `Then call the status tool (MCP at ${publicUrl}/mcp, or POST {"tool": "status"} to ${publicUrl}/ai/call). Full details at ${publicUrl}/llms.txt`, "",
+    `An app that adds MCP connectors with sign-in (claude.ai, the Claude apps) needs no code. Add ${publicUrl}/mcp as a custom connector instead.`, ""
   ].join("\n");
 
   // What a person sees in Settings: their own AI sign-ins and open codes (the author sees everyone's).
