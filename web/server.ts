@@ -172,6 +172,10 @@ export function createWebServer(opts: WebOptions) {
   }
   const actorOf = (p: Person): Actor => ({ id: p.id, name: p.name, role: p.role, kind: "person" });
 
+  // A clear 401 for an AI: no key at all, or a key that is wrong or was revoked (guide walk, 2026-12-06).
+  const noAiKey = (req: IncomingMessage) => /^Bearer\s+\S+$/i.test(String(req.headers.authorization || ""))
+    ? "This Instar AI key is not known, or it was revoked. Ask the author for a new one. See /llms.txt"
+    : "An Instar AI key is required (Authorization: Bearer ...). See /llms.txt";
   function tokenFrom(req: IncomingMessage, kind: "ai" | "sync") {
     const m = String(req.headers.authorization || "").match(/^Bearer\s+(\S+)$/i);
     if (!m) return null;
@@ -366,7 +370,7 @@ export function createWebServer(opts: WebOptions) {
       if (method !== "POST") return json(res, 405, { error: "POST JSON-RPC to /mcp" }, { allow: "POST" });
       if (limited(req, "token", 20)) return json(res, 429, { error: "Too many bad tokens. Wait 15 minutes." });
       const token = tokenFrom(req, "ai");
-      if (!token) { strike(req, "token"); return json(res, 401, { error: "An Instar AI token is required (Authorization: Bearer ...)." }, { "www-authenticate": "Bearer" }); }
+      if (!token) { strike(req, "token"); return json(res, 401, { error: noAiKey(req) }, { "www-authenticate": "Bearer" }); }
       const actor = aiActor(token);
       const raw = await readBody(req, 2_000_000);
       if (raw == null) return json(res, 413, { error: "too big" });
@@ -395,7 +399,7 @@ export function createWebServer(opts: WebOptions) {
       if (method !== "GET" && method !== "HEAD") return json(res, 405, { error: "GET only. The AI door is read only." }, { allow: "GET, HEAD" });
       if (limited(req, "token", 20)) return json(res, 429, { error: "Too many bad keys. Wait 15 minutes." });
       const token = tokenFrom(req, "ai");
-      if (!token) { strike(req, "token"); return json(res, 401, { error: "An Instar AI key is required (Authorization: Bearer ...). See /llms.txt" }, { "www-authenticate": "Bearer" }); }
+      if (!token) { strike(req, "token"); return json(res, 401, { error: noAiKey(req) }, { "www-authenticate": "Bearer" }); }
       if (method === "GET" && tooManyReads(token.id)) return json(res, 429, { error: `More than ${AI_READS_PER_HOUR} reads this hour with this key. Wait a while.` });
       const actor = aiActor(token);
       const page = aiPage(instar, actor, p, url.searchParams, publicUrl);

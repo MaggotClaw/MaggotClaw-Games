@@ -11,7 +11,7 @@
 // the book is read from. stdout carries protocol only; anything else goes to
 // stderr.
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -27,8 +27,11 @@ function programVersion(): string {
 const version = programVersion();
 const project = process.env.INSTAR_PROJECT || "The Long Rot";
 // The same rule the program's Rust side uses (project_workspace.rs workspace_root).
+// Then where the workspace was found on 2026-10-20 (inside the desktop book folder), as web/sync-up.ts does.
+const home = process.env.USERPROFILE || homedir();
+const candidates = [join(home, "Documents", "MaggotClaw Games", project), join(home, "Desktop", project, project)];
 const workspacePath = process.env.INSTAR_WORKSPACE
-  || join(process.env.USERPROFILE || homedir(), "Documents", "MaggotClaw Games", project);
+  || (candidates.find((c) => existsSync(join(c, ".mcg-project", "manifest.json"))) ?? candidates[0]);
 
 const door = createDoor({
   project,

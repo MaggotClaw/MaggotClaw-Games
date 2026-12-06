@@ -147,6 +147,19 @@ describe("Web Instar AI door", () => {
     } finally { stop(); }
   });
 
+  it("tells an AI plainly whether it sent no key or a wrong or revoked one", async () => {
+    const { web, get, stop } = await start();
+    try {
+      expect((await (await get("/ai/index.md")).json()).error).toMatch(/key is required/);
+      expect((await (await get("/ai/index.md", "instar_wrong_0000000000000000000000")).json()).error).toMatch(/not known, or it was revoked/);
+      const k = web.createToken("test", "Gone", "ai-read");
+      web.store.save({ ...web.store.load(), tokens: web.store.load().tokens.map((t) => t.id === k.id ? { ...t, revoked: true } : t) });
+      const r = await get("/ai/index.md", k.token);
+      expect(r.status).toBe(401);
+      expect((await r.json()).error).toMatch(/not known, or it was revoked/);
+    } finally { stop(); }
+  });
+
   it("a full ai key still works on /mcp and can read /ai too", async () => {
     const { web, get, mcp, stop } = await start();
     try {
