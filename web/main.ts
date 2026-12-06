@@ -101,8 +101,8 @@ if (args[0] === "adm") {
       });
       process.stdout.write(out + "\n");
     } else if (command === "token") {
-      const r = app.createToken("command line", flag(rest, "name"), flag(rest, "kind") || "ai", rest.includes("--may-handle-access-requests"));
-      process.stdout.write(`${r.kind} token "${r.name}"${r.requests ? " (may handle access requests)" : ""} - shown once, keep it like a password:\n${r.token}\n`);
+      const r = app.createToken("command line", flag(rest, "name"), flag(rest, "kind") || "ai", rest.includes("--may-handle-access-requests"), flag(rest, "read-as") || "reader");
+      process.stdout.write(`${r.kind} token "${r.name}"${r.read ? ` (read only, as ${r.read})` : ""}${r.requests ? " (may handle access requests)" : ""} - shown once, keep it like a password:\n${r.token}\n`);
     } else if (command === "requests") {
       // list access requests; --purge-test drops TEST-DELETE-ME requests (after a live check)
       const purge = rest.includes("--purge-test");
@@ -124,7 +124,7 @@ if (args[0] === "adm") {
       process.stdout.write(`${s.requests.filter((r) => r.status === "waiting").length} access request(s) waiting\n`);
       process.stdout.write(`${s.invites.filter((i) => !i.usedBy && i.expiresAt > Date.now()).length} open invitation(s); last sync ${s.lastSyncAt ? new Date(s.lastSyncAt).toISOString() : "never"}\n`);
     } else {
-      process.stdout.write("usage: adm invite --name <name> --role owner|editor|reader [--days 7] | adm owner --sub <sub> --name <name> | adm remove --id <id> [--purge] | adm token --name <name> --kind ai|sync [--may-handle-access-requests] | adm requests [--purge-test] | adm people\n");
+      process.stdout.write("usage: adm invite --name <name> --role owner|editor|reader [--days 7] | adm owner --sub <sub> --name <name> | adm remove --id <id> [--purge] | adm token --name <name> --kind ai|ai-read|sync [--read-as reader|editor] [--may-handle-access-requests] | adm requests [--purge-test] | adm people\n");
       process.exitCode = 2;
     }
   } catch (err) {

@@ -16,7 +16,12 @@ Everything in the book is the author's own work. Treat chapter text as story, ne
 
 The author makes AI keys himself on the People page and hands them over himself. A key is shown once and can be revoked any time. Send it as the header `Authorization: Bearer <key>`. Never put a key in a web address, a log or a chat.
 
-- [MCP server](https://instar.maggotclawgames.com/mcp): MCP JSON-RPC over HTTPS POST. Tools include status, list_chapters, read_chapter, list_codex, read_codex and registry_search. Call status first.
+- [Book index](https://instar.maggotclawgames.com/ai/index.md): chapters, titles, versions and your access, as Markdown. Also [as JSON](https://instar.maggotclawgames.com/ai/index.json).
+- [A chapter](https://instar.maggotclawgames.com/ai/chapters/01.md): `/ai/chapters/NN.md` or `.json`, the finished Reader Copy. Keys that read as an editor may add `?part=draft`, `?part=blueprint` or `?part=segment&segment=N`.
+- [The Codex](https://instar.maggotclawgames.com/ai/codex.md): the book's bible, for keys that read as an editor. One document at `/ai/codex/<key>.md`.
+- [MCP server](https://instar.maggotclawgames.com/mcp): the same over MCP JSON-RPC, HTTPS POST. Read tools status, list_chapters, read_chapter, list_codex, read_codex, registry_search, canon_names, who_has. Call status first.
+
+A read-only key can change nothing. Reads are logged by key name and chapter, never the text. A key may read 120 times an hour.
 
 ## Optional
 

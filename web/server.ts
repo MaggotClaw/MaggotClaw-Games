@@ -9,6 +9,8 @@
 //   /api/*                the page's JSON API (session cookie)
 //   /api/sync             the author's PC sends the book up (sync token)
 //   /mcp                  the AI door over HTTPS (AI token, MCP JSON-RPC)
+//   /ai/*                 the same book as Markdown or JSON (AI token, GET only; web/aidoor.ts)
+//   /llms.txt             what is here for AIs and how to get in (public, no book text)
 //   /sso/unlinked         the hub's notice (127.0.0.1 + signed only)
 //   /healthz              "ok"
 //
@@ -22,6 +24,7 @@ import { extname, resolve, sep } from "node:path";
 import { atLeast, createInstar, handleWebRpc, isRole, WebError, type Actor, type Person, type Role, type State } from "./core.ts";
 import { b64u, createMcg, type McgOptions } from "./mcg.ts";
 import { createStore } from "./store.ts";
+import { aiPage } from "./aidoor.ts";
 
 export interface WebOptions {
   dataDir: string;
@@ -39,6 +42,8 @@ const DAY = 86_400_000;
 const SESSION_DAYS = 30;
 const MAX_SESSIONS = 10;
 const JSON_LIMIT = 1_000_000;
+// AI door reads per key per hour (AI door, 2026-12-06)
+export const AI_READS_PER_HOUR = 120;
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 export const newSecret = (prefix: string) => `${prefix}${b64u(randomBytes(32))}`;
@@ -260,20 +265,37 @@ export function createWebServer(opts: WebOptions) {
   }
 
   // requests: only for kind "ai", and only when the owner ticks it (default off).
-  function createToken(by: string, name: unknown, kind: unknown, requests: unknown = false) {
+  // kind "ai-read" (AI door, 2026-12-06): a read-only ai key that reads as readAs (reader by default) and changes nothing.
+  function createToken(by: string, name: unknown, kindIn: unknown, requests: unknown = false, readAs: unknown = "reader") {
     const cleanName = String(name ?? "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40);
     if (!cleanName) throw new WebError("Name the token (who will use it, e.g. Claude, The Dog Pack, MCG sync).");
-    if (kind !== "ai" && kind !== "sync") throw new WebError("kind must be ai or sync.");
-    if (requests === true && kind !== "ai") throw new WebError("Only an ai token can handle access requests.");
+    if (kindIn !== "ai" && kindIn !== "sync" && kindIn !== "ai-read") throw new WebError("kind must be ai, ai-read or sync.");
+    if (requests === true && kindIn !== "ai") throw new WebError("Only a full ai token can handle access requests.");
+    const read = kindIn === "ai-read" ? (readAs === "editor" ? "editor" : readAs === "reader" || readAs == null ? "reader" : null) : undefined;
+    if (read === null) throw new WebError("A read-only key reads as reader or editor.");
+    const kind = kindIn === "sync" ? "sync" : "ai";
     const secret = newSecret(kind === "ai" ? "instar_ai_" : "instar_sync_");
     const id = newId();
     const mayRequests = requests === true;
     instar.mutate((s) => {
-      s.tokens.push({ id, name: cleanName, kind, hash: sha256(secret), createdBy: by, createdAt: Date.now(), lastUsedAt: null, ...(mayRequests ? { requests: true } : {}) });
-      instar.log(s, null, "made a token", `${kind} token "${cleanName}"${mayRequests ? " that may handle access requests" : ""} (by ${by})`);
+      s.tokens.push({ id, name: cleanName, kind, hash: sha256(secret), createdBy: by, createdAt: Date.now(), lastUsedAt: null, ...(mayRequests ? { requests: true } : {}), ...(read ? { read } : {}) });
+      instar.log(s, null, "made a token", `${read ? `read-only ai (${read})` : kind} token "${cleanName}"${mayRequests ? " that may handle access requests" : ""} (by ${by})`);
     });
-    return { id, name: cleanName, kind, requests: mayRequests, token: secret };
+    return { id, name: cleanName, kind: read ? "ai-read" : kind, read: read ?? null, requests: mayRequests, token: secret };
   }
+
+  // Reads per ai key per hour, in memory (a restart starts the count again).
+  const reads = new Map<string, { n: number; at: number }>();
+  function tooManyReads(tokenId: string): boolean {
+    const r = reads.get(tokenId);
+    if (!r || Date.now() - r.at > 3600_000) { reads.set(tokenId, { n: 1, at: Date.now() }); return false; }
+    r.n++;
+    return r.n > AI_READS_PER_HOUR;
+  }
+  const aiActor = (token: { id: string; name: string; requests?: boolean; read?: "reader" | "editor" }): Actor =>
+    token.read
+      ? { id: `ai:${token.id}`, name: `AI: ${token.name}`, role: token.read, kind: "ai", readOnly: true }
+      : { id: `ai:${token.id}`, name: `AI: ${token.name}`, role: "editor", kind: "ai", mayHandleRequests: token.requests === true };
 
   // ---- static files -------------------------------------------------------------------
 
@@ -321,7 +343,8 @@ export function createWebServer(opts: WebOptions) {
       if (limited(req, "token", 20)) return json(res, 429, { error: "Too many bad tokens. Wait 15 minutes." });
       const token = tokenFrom(req, "ai");
       if (!token) { strike(req, "token"); return json(res, 401, { error: "An Instar AI token is required (Authorization: Bearer ...)." }, { "www-authenticate": "Bearer" }); }
-      const actor: Actor = { id: `ai:${token.id}`, name: `AI: ${token.name}`, role: "editor", kind: "ai", mayHandleRequests: token.requests === true };
+      if (tooManyReads(token.id)) return json(res, 429, { error: `More than ${AI_READS_PER_HOUR} calls this hour with this key. Wait a while.` });
+      const actor = aiActor(token);
       const raw = await readBody(req, 2_000_000);
       if (raw == null) return json(res, 413, { error: "too big" });
       let msg: unknown;
@@ -333,6 +356,19 @@ export function createWebServer(opts: WebOptions) {
       }
       const out = answer(msg);
       return out ? json(res, 200, out) : send(res, 202, "");
+    }
+
+    // ---- the AI door as plain Markdown or JSON (AI door, 2026-12-06) ----
+    if (p === "/ai" || p.startsWith("/ai/")) {
+      if (method !== "GET" && method !== "HEAD") return json(res, 405, { error: "GET only. The AI door is read only." }, { allow: "GET, HEAD" });
+      if (limited(req, "token", 20)) return json(res, 429, { error: "Too many bad keys. Wait 15 minutes." });
+      const token = tokenFrom(req, "ai");
+      if (!token) { strike(req, "token"); return json(res, 401, { error: "An Instar AI key is required (Authorization: Bearer ...). See /llms.txt" }, { "www-authenticate": "Bearer" }); }
+      if (tooManyReads(token.id)) return json(res, 429, { error: `More than ${AI_READS_PER_HOUR} reads this hour with this key. Wait a while.` });
+      const actor = aiActor(token);
+      const page = aiPage(instar, actor, p, url.searchParams, publicUrl);
+      if (page.read) instar.mutate((s) => { instar.log(s, actor, "read", page.read!); });
+      return send(res, page.status, page.body, page.type === "md" ? "text/markdown; charset=utf-8" : "application/json; charset=utf-8");
     }
 
     // ---- the author's PC sends the book up ----
@@ -500,7 +536,7 @@ export function createWebServer(opts: WebOptions) {
         return json(res, 200, {
           people: s.people.filter((x) => !x.removed).map((x) => ({ id: x.id, name: x.name, role: x.role, linked: !!x.sub, createdAt: x.createdAt, lastSeenAt: x.lastSeenAt })),
           invites: s.invites.filter((i) => !i.usedBy && i.expiresAt > Date.now()).map((i) => ({ id: i.codeHash.slice(0, 12), name: i.name, role: i.role, expiresAt: i.expiresAt })),
-          tokens: s.tokens.filter((t) => !t.revoked).map((t) => ({ id: t.id, name: t.name, kind: t.kind, requests: t.requests === true, createdAt: t.createdAt, lastUsedAt: t.lastUsedAt })),
+          tokens: s.tokens.filter((t) => !t.revoked).map((t) => ({ id: t.id, name: t.name, kind: t.kind, read: t.read ?? null, requests: t.requests === true, createdAt: t.createdAt, lastUsedAt: t.lastUsedAt })),
           waitingRequests: s.requests.filter((r) => r.status === "waiting").length
         });
       }
@@ -541,7 +577,7 @@ export function createWebServer(opts: WebOptions) {
       if (p === "/api/tokens" && method === "POST") {
         owner();
         const body = await readJson(req);
-        return json(res, 200, createToken(person.name, body.name, body.kind, body.requests === true));
+        return json(res, 200, createToken(person.name, body.name, body.kind, body.requests === true, body.readAs));
       }
       // ---- access requests: the author's side (2026-10-22) ----
       if (p === "/api/requests" && method === "GET") { owner(); return json(res, 200, instar.listRequests(actor)); }

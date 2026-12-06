@@ -1,7 +1,7 @@
 {
   "name": "maggotclaw-games",
   "private": true,
-  "version": "1.29.3-beta",
+  "version": "1.29.4-beta",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -519,7 +519,7 @@ async function people(justMade?: { label: string; secret: string }) {
   frame("People", skeleton());
   try {
     const [d, rq] = await Promise.all([
-      api<{ people: Array<{ id: string; name: string; role: Role; linked: boolean; lastSeenAt: number | null }>; invites: Array<{ id: string; name: string; role: Role; expiresAt: number }>; tokens: Array<{ id: string; name: string; kind: string; requests?: boolean; lastUsedAt: number | null }>; waitingRequests?: number }>("/api/people"),
+      api<{ people: Array<{ id: string; name: string; role: Role; linked: boolean; lastSeenAt: number | null }>; invites: Array<{ id: string; name: string; role: Role; expiresAt: number }>; tokens: Array<{ id: string; name: string; kind: string; read?: string | null; requests?: boolean; lastUsedAt: number | null }>; waitingRequests?: number }>("/api/people"),
       api<{ waiting: AccessRequest[]; decided: AccessRequest[] }>("/api/requests")
     ]);
     me.waitingRequests = rq.waiting.length;
@@ -548,7 +548,7 @@ async function people(justMade?: { label: string; secret: string }) {
     const role = h("select", { "aria-label": "Role" }, h("option", { value: "reader" }, "reader"), h("option", { value: "editor" }, "editor"), h("option", { value: "owner" }, "owner"));
     const days = h("select", { "aria-label": "Link valid for" }, ...[1, 3, 7, 14, 30].map((n) => h("option", { value: String(n), selected: n === 7 }, `${n} days`)));
     const tname = h("input", { type: "text", "aria-label": "Token name", placeholder: "Who uses it (Claude, The Dog Pack, MCG sync)", maxlength: "40" });
-    const tkind = h("select", { "aria-label": "Token kind" }, h("option", { value: "ai" }, "ai - the AI door (/mcp)"), h("option", { value: "sync" }, "sync - the author's PC sends the book"));
+    const tkind = h("select", { "aria-label": "Token kind" }, h("option", { value: "ai-read:reader" }, "read-only AI key - finished chapters"), h("option", { value: "ai-read:editor" }, "read-only AI key - drafts and Codex too"), h("option", { value: "ai" }, "full AI key - may check out and propose"), h("option", { value: "sync" }, "sync - the author's PC sends the book"));
     const tmay = h("input", { type: "checkbox" }) as HTMLInputElement;
     frame("People",
       shown,
@@ -573,13 +573,13 @@ async function people(justMade?: { label: string; secret: string }) {
         d.invites.length > 0 && h("div", {}, h("h3", {}, "Open invitations"), ...d.invites.map((i) => h("div", { class: "row" }, `${i.name} (${i.role}) until ${when(i.expiresAt)}`,
           h("button", { class: "ghost", onclick: async () => { await api(`/api/invites/${i.id}/cancel`, { body: {} }); people(); } }, "Cancel"))))),
       h("section", { class: "card" }, h("h3", {}, "Tokens - the AI door and the book sync"),
-        h("p", { class: "muted" }, `AI door: an MCP server at ${location.origin}/mcp, header "Authorization: Bearer <ai token>". An AI can read everything, check chapters out and propose changes - you still approve every change.`),
+        h("p", { class: "muted" }, `AI door: ${location.origin}/llms.txt tells AIs the way in. With a key, Markdown at ${location.origin}/ai/index.md or MCP at ${location.origin}/mcp, header "Authorization: Bearer <key>". A read-only key can only read, as a reader or as an editor. A full key can also check chapters out and propose changes, and you still approve every change.`),
         h("div", { class: "toolbar" }, tname, tkind,
           h("label", { class: "check", title: "Off unless you tick it. Lets this AI list and approve/turn down access requests on your word (never make an owner)." }, tmay, "may handle access requests"),
           h("button", { class: "primary", onclick: async () => {
-          try { const r = await api<{ token: string; kind: string }>("/api/tokens", { body: { name: tname.value, kind: tkind.value, requests: tkind.value === "ai" && tmay.checked } }); once(`${r.kind} token for ${tname.value}`, r.token); } catch (err) { notice((err as Error).message); }
+          try { const [kind, readAs] = tkind.value.split(":"); const r = await api<{ token: string; kind: string }>("/api/tokens", { body: { name: tname.value, kind, readAs, requests: kind === "ai" && tmay.checked } }); once(`${r.kind === "ai-read" ? "Read-only AI key" : `${r.kind} token`} for ${tname.value}`, r.token); } catch (err) { notice((err as Error).message); }
         } }, "Make token")),
-        h("div", { class: "list" }, ...d.tokens.map((t) => h("div", { class: "row" }, h("strong", {}, t.name), h("span", { class: "chip" }, t.kind), t.requests && h("span", { class: "chip" }, "handles access requests"), h("span", { class: "muted" }, `last used ${t.lastUsedAt ? when(t.lastUsedAt) : "never"}`),
+        h("div", { class: "list" }, ...d.tokens.map((t) => h("div", { class: "row" }, h("strong", {}, t.name), h("span", { class: "chip" }, t.read ? `read only, ${t.read}` : t.kind), t.requests && h("span", { class: "chip" }, "handles access requests"), h("span", { class: "muted" }, `last used ${t.lastUsedAt ? when(t.lastUsedAt) : "never"}`),
           h("button", { class: "ghost", onclick: async () => { if (confirm(`Revoke ${t.name}?`)) { await api(`/api/tokens/${t.id}/revoke`, { body: {} }); people(); } } }, "Revoke"))))));
   } catch (err) { frame("People", errorBox(err)); }
 }
