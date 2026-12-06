@@ -93,6 +93,24 @@ async function signIn(b: ReturnType<typeof browser>, start: string) {
 }
 
 describe("Web Instar over HTTP", () => {
+  it("shows AIs the way in at /llms.txt, with no book text and no key needed (AI door 2026-12-06)", async () => {
+    const { base, stop } = await startWeb();
+    try {
+      const b = browser(base);
+      const r = await b.get("/llms.txt");
+      expect(r.status).toBe(200);
+      expect(r.headers.get("content-type")).toMatch(/^text\/plain/);
+      const text = await r.text();
+      expect(text.startsWith("# Instar\n")).toBe(true);
+      expect(text).toContain("Authorization: Bearer");
+      expect(text).not.toContain("Silas");
+      const robots = await (await b.get("/robots.txt")).text();
+      expect(robots).toMatch(/Allow: \/llms\.txt/);
+      expect(robots).toMatch(/Disallow: \//);
+      expect(await (await b.get("/")).text()).toContain('href="/llms.txt"');
+    } finally { stop(); }
+  });
+
   it("keeps everything behind an invitation and MaggotClaw sign-in", async () => {
     const { web, base, stop } = await startWeb();
     try {

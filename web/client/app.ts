@@ -63,7 +63,7 @@ const isOwner = () => me.person?.role === "owner";
 
 function frame(title: string, ...content: Child[]) {
   speech.stop();
-  const nav = me.person ? h("nav", { class: "nav" },
+  const nav = me.person ? h("nav", { class: "nav", "aria-label": "Main" },
     h("a", { href: "#/" }, "Chapters"),
     isEditor() && h("a", { href: "#/codex" }, "Codex"),
     isOwner() && h("a", { href: "#/review" }, "Review"),
@@ -72,7 +72,7 @@ function frame(title: string, ...content: Child[]) {
     h("span", { class: "who" }, `${me.person.name} // ${me.person.role}`),
     h("button", { "data-mc-theme-toggle": "" }),
     h("button", { class: "ghost", onclick: async () => { await api("/api/logout", { body: {} }); location.href = "/"; } }, "Sign out")
-  ) : h("nav", { class: "nav" }, h("button", { "data-mc-theme-toggle": "" }));
+  ) : h("nav", { class: "nav", "aria-label": "Main" }, h("button", { "data-mc-theme-toggle": "" }));
   app.replaceChildren(
     h("header", { class: "top" },
       h("a", { class: "brand", href: "#/" }, h("span", { class: "mark" }, "Instar"), h("span", { class: "book" }, `// ${me.project}`)),
@@ -283,7 +283,7 @@ async function read(n: number, part: string, segment: string | null) {
     paragraph!.append(span);
   });
 
-  const commentBox = h("textarea", { rows: "3", maxlength: "4000", placeholder: "Leave a note for the author on the chosen sentence (or the whole chapter if none is chosen)" });
+  const commentBox = h("textarea", { rows: "3", maxlength: "4000", "aria-label": "Your comment", placeholder: "Leave a note for the author on the chosen sentence (or the whole chapter if none is chosen)" });
   const chosen = h("div", { class: "chosen muted" });
   function select(i: number) {
     spans[selected]?.classList.remove("picked");
@@ -325,7 +325,7 @@ async function read(n: number, part: string, segment: string | null) {
     } catch (err) { commentsList.replaceChildren(errorBox(err)); }
   }
   function commentView(c: Comment) {
-    const answerBox = h("textarea", { rows: "2", placeholder: "Answer" });
+    const answerBox = h("textarea", { rows: "2", "aria-label": "Answer to this comment", placeholder: "Answer" });
     return h("div", { class: "comment" },
       h("div", { class: "muted" }, `${c.byName} · ${when(c.at)}${c.version ? ` · v${c.version}` : ""}`),
       c.anchor && h("blockquote", { onclick: () => { if (c.sentence != null) { select(c.sentence); spans[c.sentence]?.scrollIntoView({ block: "center" }); } } }, c.anchor),
@@ -395,8 +395,8 @@ async function edit(n: number, part: string, segment: string | null) {
     ? h("div", { class: `card ${mine ? "ok" : "warn"}` }, mine ? "You have this chapter checked out. Nobody else can propose changes to it until you check it in." : `Checked out by ${doc.lockedBy}. You can read it; changes wait until they check it in.`)
     : h("div", { class: "card" }, "Check the chapter out to work on it. One person (or AI) at a time.");
 
-  const area = h("textarea", { class: "editor", spellcheck: "true", readonly: !mine }, doc.text);
-  const note = h("input", { type: "text", maxlength: "1000", placeholder: "What changed and why (one line for the author)" });
+  const area = h("textarea", { class: "editor", "aria-label": "Chapter text", spellcheck: "true", readonly: !mine }, doc.text);
+  const note = h("input", { type: "text", maxlength: "1000", "aria-label": "What changed and why", placeholder: "What changed and why (one line for the author)" });
   const canon = h("div", { class: "canon" }, h("p", { class: "muted" }, "Canon names appear here."));
   async function checkCanon() {
     try {
@@ -405,7 +405,7 @@ async function edit(n: number, part: string, segment: string | null) {
         ...(names.length ? names.map((e) => h("div", { class: "entity" }, h("span", { class: "chip" }, e.id), ` ${e.name}`, h("div", { class: "muted" }, e.category))) : [h("p", { class: "muted" }, "No ID Registry names found.")]));
     } catch (err) { canon.replaceChildren(errorBox(err)); }
   }
-  const lookup = h("input", { type: "search", placeholder: "Look up a name in the ID Registry" });
+  const lookup = h("input", { type: "search", "aria-label": "Look up a name in the ID Registry", placeholder: "Look up a name in the ID Registry" });
   const lookupOut = h("div");
   lookup.addEventListener("change", async () => {
     const found = await api<Array<{ id: string; name: string; category: string; aliases: string[] }>>(`/api/registry?q=${encodeURIComponent(lookup.value)}`).catch(() => []);
@@ -489,7 +489,7 @@ async function review() {
     const detail = h("div");
     const showProposal = async (p: Proposal) => {
       const full = await api<Proposal & { text: string; baseText: string | null }>(`/api/proposals/${p.id}`);
-      const reason = h("input", { type: "text", placeholder: "A line back to them (optional)" });
+      const reason = h("input", { type: "text", "aria-label": "Reason for the writer (optional)", placeholder: "A line back to them (optional)" });
       const lines = diff(full.baseText ?? "", full.text).filter((d, i, all) => d.kind !== "same" || all[i - 1]?.kind !== "same" || all[i + 1]?.kind !== "same");
       detail.replaceChildren(h("section", { class: "card" },
         h("h3", {}, `Chapter ${p.chapter} ${p.part}${p.segment != null ? ` ${p.segment}` : ""} - by ${p.byName}`),
@@ -531,8 +531,8 @@ async function people(justMade?: { label: string; secret: string }) {
       } catch (err) { notice((err as Error).message); }
     };
     const requestRows = rq.waiting.map((r) => {
-      const sel = h("select", {}, ...(["reader", "editor", "owner"] as Role[]).map((x) => h("option", { value: x, selected: x === r.role }, x)));
-      const why = h("input", { type: "text", placeholder: "Reason (optional, they see it if turned down)", maxlength: "300" });
+      const sel = h("select", { "aria-label": `Let ${r.name} in as` }, ...(["reader", "editor", "owner"] as Role[]).map((x) => h("option", { value: x, selected: x === r.role }, x)));
+      const why = h("input", { type: "text", "aria-label": `Reason for ${r.name} (optional)`, placeholder: "Reason (optional, they see it if turned down)", maxlength: "300" });
       return h("div", { class: "card request" },
         h("div", { class: "row" }, h("strong", {}, r.name), h("span", { class: "chip" }, `asks to be ${r.role}`), h("span", { class: "muted" }, when(r.at))),
         r.note ? h("p", { class: "note" }, r.note) : h("p", { class: "muted" }, "(no note)"),
@@ -544,11 +544,11 @@ async function people(justMade?: { label: string; secret: string }) {
     if (justMade) shown.append(h("div", { class: "card ok" }, h("p", {}, `${justMade.label} - shown once, copy it now:`), h("code", { class: "secret" }, justMade.secret),
       h("button", { onclick: () => navigator.clipboard.writeText(justMade.secret).then(() => notice("Copied.", "ok")) }, "Copy")));
     const once = (label: string, secret: string) => people({ label, secret });
-    const name = h("input", { type: "text", placeholder: "Their name", maxlength: "60" });
-    const role = h("select", {}, h("option", { value: "reader" }, "reader"), h("option", { value: "editor" }, "editor"), h("option", { value: "owner" }, "owner"));
-    const days = h("select", {}, ...[1, 3, 7, 14, 30].map((n) => h("option", { value: String(n), selected: n === 7 }, `${n} days`)));
-    const tname = h("input", { type: "text", placeholder: "Who uses it (Claude, The Dog Pack, MCG sync)", maxlength: "40" });
-    const tkind = h("select", {}, h("option", { value: "ai" }, "ai - the AI door (/mcp)"), h("option", { value: "sync" }, "sync - the author's PC sends the book"));
+    const name = h("input", { type: "text", "aria-label": "Their name", placeholder: "Their name", maxlength: "60" });
+    const role = h("select", { "aria-label": "Role" }, h("option", { value: "reader" }, "reader"), h("option", { value: "editor" }, "editor"), h("option", { value: "owner" }, "owner"));
+    const days = h("select", { "aria-label": "Link valid for" }, ...[1, 3, 7, 14, 30].map((n) => h("option", { value: String(n), selected: n === 7 }, `${n} days`)));
+    const tname = h("input", { type: "text", "aria-label": "Token name", placeholder: "Who uses it (Claude, The Dog Pack, MCG sync)", maxlength: "40" });
+    const tkind = h("select", { "aria-label": "Token kind" }, h("option", { value: "ai" }, "ai - the AI door (/mcp)"), h("option", { value: "sync" }, "sync - the author's PC sends the book"));
     const tmay = h("input", { type: "checkbox" }) as HTMLInputElement;
     frame("People",
       shown,
@@ -565,7 +565,7 @@ async function people(justMade?: { label: string; secret: string }) {
         } }, "Make link"))),
       h("section", { class: "card" }, h("h3", {}, `People (${d.people.length})`),
         h("div", { class: "list" }, ...d.people.map((p) => {
-          const sel = h("select", { disabled: p.id === me.person?.id }, ...(["reader", "editor", "owner"] as Role[]).map((r) => h("option", { value: r, selected: r === p.role }, r)));
+          const sel = h("select", { "aria-label": `Role of ${p.name}`, disabled: p.id === me.person?.id }, ...(["reader", "editor", "owner"] as Role[]).map((r) => h("option", { value: r, selected: r === p.role }, r)));
           sel.addEventListener("change", async () => { await api(`/api/people/${p.id}`, { body: { role: sel.value } }).catch((e) => notice(e.message)); });
           return h("div", { class: "row" }, h("strong", {}, p.name), sel, h("span", { class: "muted" }, `${p.linked ? "MaggotClaw account" : "link only"} · last seen ${p.lastSeenAt ? when(p.lastSeenAt) : "never"}`),
             p.id !== me.person?.id && h("button", { class: "ghost", onclick: async () => { if (confirm(`Remove ${p.name}?`)) { await api(`/api/people/${p.id}`, { body: { remove: true } }); people(); } } }, "Remove"));

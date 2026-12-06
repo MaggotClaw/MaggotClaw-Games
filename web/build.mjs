@@ -34,7 +34,8 @@ await build({
   logLevel: "warning"
 });
 
-cpSync(join(here, "public"), join(dist, "public"), { recursive: true });
+// backup copies (*.bak-*) stay on the PC; the server would otherwise serve them.
+cpSync(join(here, "public"), join(dist, "public"), { recursive: true, filter: (f) => !/\.bak/i.test(f) });
 cpSync(join(repo, "src-tauri", "icons", "128x128.png"), join(dist, "public", "icon.png"));
 cpSync(join(here, "ops"), join(dist, "ops"), { recursive: true });
 process.stdout.write(`Web Instar ${version} built in ${dist}\n`);
