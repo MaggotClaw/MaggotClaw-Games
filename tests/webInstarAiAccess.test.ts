@@ -307,6 +307,11 @@ describe("Give your AI access", () => {
       expect((await owner.makeCode({ days: 30, level: "read" }))).toMatchObject({ days: 30, level: "read" });
       const help = await fetch(`${t.base}/ai/pair`);
       expect(await help.text()).toContain("POST http://127.0.0.1/ai/pair");
+      for (const body of ["null", "5", "\"x\"", "[]", "not json"]) {
+        const r = await fetch(`${t.base}/ai/pair`, { method: "POST", headers: { "content-type": "application/json" }, body });
+        expect(r.status).toBe(400);
+        expect((await r.json()).error).toMatch(/^Send JSON/);
+      }
     } finally { t.stop(); }
   });
 });

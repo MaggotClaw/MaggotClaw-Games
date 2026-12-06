@@ -43,7 +43,7 @@ Refusals from /ai/pair are JSON `{"error": "..."}` in plain words:
 - 400, the body is not JSON or has no `code`.
 - 404, the code is not known (not all of it was copied).
 - 410, the code was cancelled, already used, ran out after 10 minutes, or its person was removed.
-- 429, ten wrong codes from one place in 15 minutes. That place is locked out for 15 minutes.
+- 429, ten refused tries from one place in 15 minutes (a wrong, used, run-out or missing code all count). That place is locked out for 15 minutes.
 
 Your sign-in works until the person switches it off in Settings (or until the end date they picked). Every change you make is logged with what, where and which sign-in, and the person sees it under "What it did".
 
@@ -83,7 +83,7 @@ Full access, owner (the author): also `decide_change`, `list_people`, `invite_pe
 
 Never open to an AI, whatever its sign-in: making, changing or removing an owner, inviting an owner, and making pairing codes or keys. Those stay with people.
 
-Limits: 600 calls an hour for full access, 120 for read only. Ten wrong pairing codes in 15 minutes from one place locks that place out for a while.
+Limits: 600 calls an hour for full access, 120 for read only. Ten refused pairing tries in 15 minutes from one place lock that place out for 15 minutes.
 
 ## Words used here
 

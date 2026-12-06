@@ -389,7 +389,7 @@ export function createWebServer(opts: WebOptions) {
     "```", `POST ${publicUrl}/ai/pair`, "content-type: application/json", "", `{"code": "${PAIR_PREFIX}...", "name": "Claude on MCG"}`, "```", "",
     "The answer is JSON. Your key is in the field `key` (it starts with instar_ai_). It is shown once. Keep it, and send it as the header Authorization: Bearer <key> from then on, never in the address.",
     "The other fields are name, level (full or read), role, for (your person), expiresAt (null means until switched off) and how.", "",
-    "Refusals are JSON {\"error\": \"...\"}. 400 the body is not JSON or has no code. 404 the code is not known. 410 the code was cancelled, already used, ran out or its person was removed. 429 too many wrong codes from here, wait 15 minutes.", "",
+    "Refusals are JSON {\"error\": \"...\"}. 400 the body is not JSON or has no code. 404 the code is not known. 410 the code was cancelled, already used, ran out or its person was removed. 429 ten refused tries from here in 15 minutes (a wrong, used, run-out or missing code all count), wait 15 minutes.", "",
     `Then call the status tool (MCP at ${publicUrl}/mcp, or POST {"tool": "status"} to ${publicUrl}/ai/call). Full details at ${publicUrl}/llms.txt`, "",
     `An app that adds MCP connectors with sign-in (claude.ai, the Claude apps) needs no code. Add ${publicUrl}/mcp as a custom connector instead.`, ""
   ].join("\n");
@@ -652,10 +652,12 @@ export function createWebServer(opts: WebOptions) {
     if (p === "/ai/pair") {
       if (method === "GET") return send(res, 200, pairHelp(), "text/markdown; charset=utf-8");
       if (method !== "POST") return json(res, 405, { error: "POST {\"code\": \"...\", \"name\": \"...\"} to /ai/pair" }, { allow: "GET, POST" });
-      if (limited(req, "pair", 10)) return json(res, 429, { error: "Too many wrong pairing codes from here. Wait 15 minutes." });
+      if (limited(req, "pair", 10)) return json(res, 429, { error: "Too many refused pairing tries from here. Wait 15 minutes." });
       const raw = await readBody(req, 10_000);
+      const sendJson = { error: "Send JSON: {\"code\": \"instar_pair_...\", \"name\": \"<your name>\"}" };
       let body: { code?: unknown; name?: unknown } = {};
-      try { body = JSON.parse(raw || "{}"); } catch { return json(res, 400, { error: "Send JSON: {\"code\": \"instar_pair_...\", \"name\": \"<your name>\"}" }); }
+      try { body = JSON.parse(raw || "{}"); } catch { return json(res, 400, sendJson); }
+      if (!body || typeof body !== "object" || Array.isArray(body)) return json(res, 400, sendJson);
       try { return json(res, 200, redeemPairing(body.code, body.name)); }
       catch (err) { strike(req, "pair"); throw err; }
     }
