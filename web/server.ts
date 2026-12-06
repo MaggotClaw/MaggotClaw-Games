@@ -415,8 +415,9 @@ export function createWebServer(opts: WebOptions) {
     const t = s.tokens.find((x) => x.id === tokenId && x.kind === "ai");
     if (!t || !mayManage(person, t)) throw new WebError("No such AI sign-in.", 404);
     const id = `ai:${t.id}`, who = `AI: ${t.name}`;
-    // Older log lines (before actorId) are matched by name.
-    return s.log.filter((e) => e.actorId === id || (!e.actorId && e.who === who)).slice(-300).reverse();
+    // Older log lines (before actorId) are matched by name, but only for older keys with no person of their own,
+    // which only the author manages: a paired sign-in never sees old lines of a key with the same name (review 2026-12-06).
+    return s.log.filter((e) => e.actorId === id || (!t.personId && !e.actorId && e.who === who)).slice(-300).reverse();
   }
 
   // ---- what a full-access AI may do that lives in this file: people, invitations, the log --------------

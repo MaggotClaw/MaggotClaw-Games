@@ -229,6 +229,21 @@ describe("Give your AI access", () => {
     } finally { t.stop(); }
   });
 
+  it("a paired sign-in's log never shows old unmarked lines of another key with the same name", async () => {
+    const t = await start();
+    try {
+      await t.person("Maggot", "owner");
+      const reader = await t.person("Rea", "reader");
+      // an old line from the author's People-page key, written before log lines carried actorId
+      t.age((s) => { s.log.push({ at: Date.now() - 1000, who: "AI: Claude", kind: "ai", action: "read", detail: "Chapter 2 draft (secret)" }); });
+      await trade(t, (await reader.makeCode()).code, "Claude");
+      const signin = (await (await reader.get("/api/ai-access")).json()).signins[0];
+      const log = await (await reader.get(`/api/ai-access/${signin.id}/log`)).json() as Array<{ detail: string }>;
+      expect(log.some((e) => e.detail.includes("secret"))).toBe(false);
+      expect(log.length).toBeGreaterThan(0);
+    } finally { t.stop(); }
+  });
+
   it("switching off, an end date, and removing the person all stop the AI at once; new code makes a fresh one", async () => {
     const t = await start();
     try {
