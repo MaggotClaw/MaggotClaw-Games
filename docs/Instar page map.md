@@ -10,7 +10,7 @@ Roles. **Reader** reads finished chapters. **Editor** also reads drafts and the 
 | Invitation | `/invite#<code>` | anyone with a link | Says the role offered, then sign in to accept. | none, people only |
 | Request access | `#/request` | signed in, not on the list | Ask the author to be let in, then wait. | none, people only |
 | Chapters | `#/` | everyone | The chapter list. Read and Listen. Editors also see Draft, Blueprint, segments and Check out. | `list_chapters`, `/ai/index.md` |
-| Read | `#/read/N` | everyone (readers the Reader Copy only) | Reading view with read-aloud. Click a sentence to comment on it. Editors answer comments. | `read_chapter`, `add_comment`, `list_comments`, `answer_comment` |
+| Read | `#/read/N` | everyone (readers the Reader Copy only) | Reading view with read-aloud. Click a sentence to comment on it. Editors answer or hide comments. | `read_chapter`, `add_comment`, `list_comments`, `answer_comment` |
 | Check out and edit | `#/edit/N` | editor, owner | Check the chapter out, edit, Propose this change, Check in. Check canon and Look up in the ID Registry. | `checkout_chapter`, `propose_change`, `checkin_chapter`, `canon_names`, `registry_search`, `who_has` |
 | Codex | `#/codex`, `#/codex/<key>` | editor, owner | The book's reference set, newest version of each document. | `list_codex`, `read_codex` |
 | Proposed changes | `#/review` | owner | Waiting changes with a line diff, Approve or Turn down, comments without an answer, the last 30 decided. | `list_changes`, `read_change`, `decide_change` |

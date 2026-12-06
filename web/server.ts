@@ -291,7 +291,7 @@ export function createWebServer(opts: WebOptions) {
   // kind "ai-read" (AI door, 2026-12-06): a read-only ai key that reads as readAs (reader by default) and changes nothing.
   function createToken(by: string, name: unknown, kindIn: unknown, requests: unknown = false, readAs: unknown = "reader") {
     const cleanName = String(name ?? "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40);
-    if (!cleanName) throw new WebError("Name the key (who will use it, e.g. Rosie's Claude, Author's PC sync).");
+    if (!cleanName) throw new WebError("Name the key (who will use it, e.g. Sam's Claude, Author's PC sync).");
     if (kindIn !== "ai" && kindIn !== "sync" && kindIn !== "ai-read") throw new WebError("kind must be ai, ai-read or sync.");
     if (requests === true && kindIn !== "ai") throw new WebError("Only a full AI key can handle access requests.");
     const read = kindIn === "ai-read" ? (readAs === "editor" ? "editor" : readAs === "reader" || readAs == null ? "reader" : null) : undefined;
@@ -314,7 +314,7 @@ export function createWebServer(opts: WebOptions) {
   const cleanLabel = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, max);
   const isLevel = (v: unknown): v is AiLevel => v === "full" || v === "read";
 
-  function makePairing(person: Person, input: { label?: unknown; level?: unknown; days?: unknown }) {
+  function makePairing(person: Person, input: { label?: unknown; level?: unknown; days?: unknown }, by: Person = person) {
     const level: AiLevel = input.level == null || input.level === "" ? "full" : isLevel(input.level) ? input.level : (() => { throw new WebError("level must be full or read."); })();
     const days = input.days == null || input.days === "" || input.days === "never" ? null : Number(input.days);
     if (days !== null && !END_DAYS.includes(days)) throw new WebError(`days must be one of ${END_DAYS.join(", ")} or never.`);
@@ -330,7 +330,7 @@ export function createWebServer(opts: WebOptions) {
       }
       const p = { id: newId(), codeHash: sha256(code), label, level, personId: person.id, personName: person.name, days, createdAt: Date.now(), expiresAt: Date.now() + PAIR_MINUTES * 60_000, usedAt: null, tokenId: null };
       s.pairings.push(p);
-      instar.log(s, actorOf(person), "made an AI pairing code", `"${label}", ${level === "full" ? "full access" : "read only"}, ${days ? `sign-in lasts ${days} days` : "sign-in lasts until switched off"}`);
+      instar.log(s, actorOf(by), "made an AI pairing code", `"${label}"${by.id !== person.id ? ` for ${person.name}` : ""}, ${level === "full" ? "full access" : "read only"}, ${days ? `sign-in lasts ${days} days` : "sign-in lasts until switched off"}`);
       return p;
     });
     return { id: pairing.id, code, label, level, days, expiresAt: pairing.expiresAt, pairUrl: `${publicUrl}/ai/pair`, guide: `${publicUrl}/llms.txt` };
@@ -817,11 +817,16 @@ export function createWebServer(opts: WebOptions) {
       if ((m = p.match(/^\/api\/ai-access\/([A-Za-z0-9_-]+)\/new-code$/)) && method === "POST") {
         const t = store.load().tokens.find((x) => x.id === m![1] && x.kind === "ai");
         if (!t || !mayManage(person, t)) throw new WebError("No such AI sign-in.", 404);
-        const level: AiLevel = t.level ?? (t.read ? "read" : "full");
+        // An older key (made on People, no person of its own) comes back read only: the new code would otherwise borrow the
+        // presser's own role, more than the old key had (review 2026-12-06). The code is made before the old sign-in is
+        // switched off, so a refused code (limits) leaves the old one working.
+        const level: AiLevel = t.personId ? t.level ?? (t.read ? "read" : "full") : "read";
         const days = t.expiresAt ? END_DAYS.find((d) => Math.abs(t.expiresAt! - t.createdAt - d * DAY) < DAY) ?? null : null;
-        switchOff(person, t.id);
         const owner = t.personId ? store.load().people.find((x) => x.id === t.personId && !x.removed) : null;
-        return json(res, 200, makePairing(owner ?? person, { label: t.name, level, days }));
+        if (t.personId && !owner) throw new WebError("The person this AI worked for is no longer on Instar's list, so it gets no new code.", 410);
+        const made = makePairing(owner ?? person, { label: t.name, level, days }, person);
+        switchOff(person, t.id);
+        return json(res, 200, made);
       }
       if ((m = p.match(/^\/api\/ai-access\/([A-Za-z0-9_-]+)\/log$/)) && method === "GET") return json(res, 200, aiLog(person, m[1]));
 
@@ -833,7 +838,7 @@ export function createWebServer(opts: WebOptions) {
         return json(res, 200, {
           people: s.people.filter((x) => !x.removed).map((x) => ({ id: x.id, name: x.name, role: x.role, linked: !!x.sub, createdAt: x.createdAt, lastSeenAt: x.lastSeenAt })),
           invites: s.invites.filter((i) => !i.usedBy && i.expiresAt > Date.now()).map((i) => ({ id: i.codeHash.slice(0, 12), name: i.name, role: i.role, expiresAt: i.expiresAt })),
-          tokens: s.tokens.filter((t) => !t.revoked).map((t) => ({ id: t.id, name: t.name, kind: t.kind, read: t.read ?? null, requests: t.requests === true, createdAt: t.createdAt, lastUsedAt: t.lastUsedAt })),
+          tokens: s.tokens.filter((t) => !t.revoked).map((t) => ({ id: t.id, name: t.name, kind: t.kind, read: t.read ?? (t.level === "read" ? "paired" : null), level: t.level ?? null, requests: t.requests === true, createdAt: t.createdAt, lastUsedAt: t.lastUsedAt })),
           waitingRequests: s.requests.filter((r) => r.status === "waiting").length
         });
       }

@@ -335,7 +335,7 @@ async function read(n: number, part: string, segment: string | null) {
       c.answer ? h("p", { class: "answer" }, `${c.answeredBy}: ${c.answer}`)
         : isEditor() && h("div", { class: "row" }, answerBox,
           h("button", { onclick: async () => { try { await api(`/api/comments/${c.id}`, { body: { answer: answerBox.value } }); loadComments(); } catch (err) { notice((err as Error).message); } } }, "Answer"),
-          isOwner() && h("button", { class: "ghost", onclick: async () => { await api(`/api/comments/${c.id}`, { body: { hide: true } }); loadComments(); } }, "Hide"))
+          isEditor() && h("button", { class: "ghost", onclick: async () => { await api(`/api/comments/${c.id}`, { body: { hide: true } }); loadComments(); } }, "Hide"))
     );
   }
 
@@ -549,7 +549,7 @@ async function people(justMade?: { label: string; secret: string }) {
     const name = h("input", { type: "text", "aria-label": "Their name", placeholder: "Their name", maxlength: "60" });
     const role = h("select", { "aria-label": "Role" }, h("option", { value: "reader" }, "reader"), h("option", { value: "editor" }, "editor"), h("option", { value: "owner" }, "owner"));
     const days = h("select", { "aria-label": "Link valid for" }, ...[1, 3, 7, 14, 30].map((n) => h("option", { value: String(n), selected: n === 7 }, `${n} days`)));
-    const tname = h("input", { type: "text", "aria-label": "Key name", placeholder: "Who uses it (Rosie's Claude, Author's PC sync)", maxlength: "40" });
+    const tname = h("input", { type: "text", "aria-label": "Key name", placeholder: "Who uses it (Sam's Claude, Author's PC sync)", maxlength: "40" });
     const tkind = h("select", { "aria-label": "Key kind" }, h("option", { value: "ai-read:reader" }, "read-only AI key - finished chapters"), h("option", { value: "ai-read:editor" }, "read-only AI key - drafts and Codex too"), h("option", { value: "ai" }, "full AI key - may check out and propose"), h("option", { value: "sync" }, "sync key - the author's PC sends the book"));
     const tmay = h("input", { type: "checkbox", disabled: true }) as HTMLInputElement;
     // Only a full AI key may handle access requests: the box is off and greyed for every other kind.
@@ -587,7 +587,7 @@ async function people(justMade?: { label: string; secret: string }) {
           try { const [kind, readAs] = tkind.value.split(":"); const r = await api<{ token: string; kind: string }>("/api/tokens", { body: { name: tname.value, kind, readAs, requests: kind === "ai" && tmay.checked } }); once(`${r.kind === "ai-read" ? "Read-only AI key" : `${r.kind === "sync" ? "Sync" : "Full AI"} key`} for ${tname.value}`, r.token); } catch (err) { notice((err as Error).message); }
         } }, "Make key")),
         twarn,
-        h("div", { class: "list" }, ...d.tokens.map((t) => h("div", { class: "row" }, h("strong", {}, t.name), h("span", { class: "chip" }, t.read === "editor" ? "read only, drafts and Codex too" : t.read ? "read only, finished chapters" : t.kind === "ai" ? "full AI key" : "sync key"), t.requests && h("span", { class: "chip" }, "handles access requests"), h("span", { class: "muted" }, `last used ${t.lastUsedAt ? when(t.lastUsedAt) : "never"}`),
+        h("div", { class: "list" }, ...d.tokens.map((t) => h("div", { class: "row" }, h("strong", {}, t.name), h("span", { class: "chip" }, t.read === "editor" ? "read only, drafts and Codex too" : t.read === "paired" ? "read only (Settings)" : t.read ? "read only, finished chapters" : t.kind === "ai" ? "full AI key" : "sync key"), t.requests && h("span", { class: "chip" }, "handles access requests"), h("span", { class: "muted" }, `last used ${t.lastUsedAt ? when(t.lastUsedAt) : "never"}`),
           h("button", { class: "ghost", onclick: async () => { if (confirm(`Revoke ${t.name}?`)) { await api(`/api/tokens/${t.id}/revoke`, { body: {} }); people(); } } }, "Revoke key"))))));
   } catch (err) { frame("People", errorBox(err)); }
 }
@@ -608,8 +608,8 @@ interface AiAccess { levels: Record<string, string>; codeMinutes: number; endDay
 interface NewCode { id: string; code: string; label: string; level: string; days: number | null; expiresAt: number }
 
 const levelName = (l: string) => l === "read" ? "Read only" : "Full access";
-const messageForAi = (code: string) =>
-  `Connect to my Instar (${location.origin}). Read ${location.origin}/llms.txt, then trade this one-time code at ${location.origin}/ai/pair for your own sign-in within 10 minutes. Code: ${code}`;
+const messageForAi = (code: string, minutes: number) =>
+  `Connect to my Instar (${location.origin}). Read ${location.origin}/llms.txt, then trade this one-time code at ${location.origin}/ai/pair for your own sign-in within ${minutes} minutes. Code: ${code}`;
 
 async function settings(justMade?: NewCode) {
   frame("Settings", skeleton());
@@ -621,7 +621,7 @@ async function settings(justMade?: NewCode) {
       h("p", {}, h("strong", {}, `Code for "${justMade.label}", ${levelName(justMade.level).toLowerCase()}. `), `It is shown only now and works once, until ${when(justMade.expiresAt)}.`),
       h("code", { class: "secret" }, justMade.code),
       h("div", { class: "toolbar" },
-        h("button", { class: "primary", onclick: () => copy(messageForAi(justMade.code), "Message for your AI") }, "Copy message for your AI"),
+        h("button", { class: "primary", onclick: () => copy(messageForAi(justMade.code, d.codeMinutes), "Message for your AI") }, "Copy message for your AI"),
         h("button", { onclick: () => copy(justMade.code, "Code") }, "Copy code only")),
       h("p", {}, "Paste the message into your chat with your AI. It does the rest.")) : null;
 

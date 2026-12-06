@@ -1573,7 +1573,8 @@ export function App() {
             worth offering when something actually needs doing, and Things To
             Do already puts it in front of you then. A standing button for it
             implies there is always something outstanding. */}
-        {"__TAURI_INTERNALS__" in window && canPerform(role, "propose") &&
+        {/* Readers only read: no OK GO for them (Master-49, 2026-12-06). */}
+        {"__TAURI_INTERNALS__" in window && role !== "reader" && canPerform(role, "propose") &&
           <button className="pill-button chip" onClick={() => { void openOkGoWindow(); }}>OK GO Button</button>}
       </section>
       {readerName === "Test Profile" && <div className="test-mode-banner">TEST PROFILE — LOCAL ONLY — NOTHING IS SYNCHRONIZED</div>}

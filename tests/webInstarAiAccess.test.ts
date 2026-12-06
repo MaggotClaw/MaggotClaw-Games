@@ -264,6 +264,25 @@ describe("Give your AI access", () => {
     } finally { t.stop(); }
   });
 
+  it("new code keeps the old sign-in when the code is refused, and an older key comes back read only", async () => {
+    const t = await start();
+    try {
+      const owner = await t.person("Maggot", "owner");
+      const ai = await trade(t, (await owner.makeCode({ label: "Kept" })).code);
+      for (let i = 0; i < 10; i++) await owner.makeCode({ label: `open ${i}` });
+      const id = t.web.store.load().tokens.find((x) => x.name === "Claude on MCG")!.id;
+      const refused = await owner.post(`/api/ai-access/${id}/new-code`);
+      expect(refused.status).toBe(429);
+      expect((await t.tool(ai.key, "status")).error).toBe(false);   // still working
+      const old = t.web.createToken("test", "Old full key", "ai");
+      const oldId = t.web.store.load().tokens.find((x) => x.name === "Old full key")!.id;
+      for (const c of (await (await owner.get("/api/ai-access")).json()).codes) await owner.post(`/api/ai-access/codes/${c.id}/cancel`);
+      const fresh = await (await owner.post(`/api/ai-access/${oldId}/new-code`)).json();
+      expect(fresh.level).toBe("read");
+      expect((await fetch(`${t.base}/ai/index.md`, { headers: { authorization: `Bearer ${old.token}` } })).status).toBe(401);
+    } finally { t.stop(); }
+  });
+
   it("only offers the end dates and levels it knows", async () => {
     const t = await start();
     try {

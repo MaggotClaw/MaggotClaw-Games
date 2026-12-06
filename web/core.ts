@@ -578,7 +578,11 @@ export function createInstar(io: InstarIO) {
       if (!person) {
         person = { id: io.newId(), name: r.name, role, sub: r.sub, createdAt: io.now(), lastSeenAt: null };
         s.people.push(person);
-      } else person.role = role;
+      } else {
+        // Someone already on the list: an AI never changes an owner this way either (review 2026-12-06).
+        if (person.role === "owner" && actor.kind === "ai") throw new WebError("An AI cannot change an owner.", 403);
+        person.role = role;
+      }
       r.status = "approved"; r.personId = person.id;
       log(s, actor, "approved an access request", `${r.name} as ${role}${role !== r.role ? ` (asked for ${r.role})` : ""}`);
       log(s, { id: person.id, name: person.name, role: person.role, kind: "person" }, "joined", `as ${person.role} (MaggotClaw account, by request)`);
