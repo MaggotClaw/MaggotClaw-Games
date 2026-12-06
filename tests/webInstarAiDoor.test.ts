@@ -80,7 +80,7 @@ describe("Web Instar AI door", () => {
 
       // Reads are logged with who and what, never the text.
       const log = web.store.load().log.filter((l) => l.action === "read");
-      expect(log.map((l) => l.detail)).toEqual(["Chapter 1 reader", "Chapter 1 reader"]);
+      expect(log.map((l) => l.detail)).toEqual(["Chapter 1 reader"]);
       expect(log[0].who).toBe("AI: Rosie");
       expect(JSON.stringify(web.store.load().log)).not.toContain("Silas Crane did not");
 
@@ -115,6 +115,21 @@ describe("Web Instar AI door", () => {
       expect((await get("/ai/index.json", key.token)).status).toBe(429);
       const other = web.createToken("test", "Calm", "ai-read");
       expect((await get("/ai/index.json", other.token)).status).toBe(200);
+    } finally { stop(); }
+  });
+
+  it("never limits a full key on /mcp, counts only a read-only key's tool calls, and logs each read once an hour", async () => {
+    const { web, get, mcp, stop } = await start();
+    try {
+      const full = web.createToken("test", "Claude", "ai");
+      for (let i = 0; i < AI_READS_PER_HOUR + 5; i++) expect((await mcp(full.token, { jsonrpc: "2.0", id: i, method: "tools/list" })).result).toBeDefined();
+      const ro = web.createToken("test", "Rosie", "ai-read");
+      for (let i = 0; i < AI_READS_PER_HOUR + 5; i++) expect((await mcp(ro.token, { jsonrpc: "2.0", id: i, method: "ping" })).result).toBeDefined();
+      const call = { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "read_chapter", arguments: { chapter: 1 } } };
+      expect((await mcp(ro.token, call)).result.isError).toBeUndefined();
+      expect((await get("/ai/chapters/01.md", ro.token)).status).toBe(200);
+      expect(web.store.load().log.filter((l) => l.action === "read").map((l) => l.detail)).toEqual(["Chapter 1 reader"]);
+      expect((await get("/ai/chapters/01.md?part=segment&segment=abc", ro.token)).status).toBe(400);
     } finally { stop(); }
   });
 

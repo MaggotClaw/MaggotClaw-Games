@@ -292,6 +292,18 @@ export function createWebServer(opts: WebOptions) {
     r.n++;
     return r.n > AI_READS_PER_HOUR;
   }
+  // The log keeps the first read of each thing per key per hour, so reads never push out the book's own history.
+  const readLogged = new Map<string, number>();
+  function logRead(actor: Actor, what: string) {
+    const key = `${actor.id}\n${what}`;
+    const at = readLogged.get(key);
+    if (at && Date.now() - at < 3600_000) return;
+    readLogged.set(key, Date.now());
+    if (readLogged.size > 5000) readLogged.delete(readLogged.keys().next().value as string);
+    instar.mutate((s) => { instar.log(s, actor, "read", what); });
+  }
+  // Only read-only keys are counted, and only their tool calls (full keys work as before, 2026-12-06 review).
+  const toolCalls = (msg: unknown) => (Array.isArray(msg) ? msg : [msg]).filter((m) => m && typeof m === "object" && (m as { method?: unknown }).method === "tools/call") as Array<{ params?: { name?: unknown; arguments?: Record<string, unknown> } }>;
   const aiActor = (token: { id: string; name: string; requests?: boolean; read?: "reader" | "editor" }): Actor =>
     token.read
       ? { id: `ai:${token.id}`, name: `AI: ${token.name}`, role: token.read, kind: "ai", readOnly: true }
@@ -343,12 +355,20 @@ export function createWebServer(opts: WebOptions) {
       if (limited(req, "token", 20)) return json(res, 429, { error: "Too many bad tokens. Wait 15 minutes." });
       const token = tokenFrom(req, "ai");
       if (!token) { strike(req, "token"); return json(res, 401, { error: "An Instar AI token is required (Authorization: Bearer ...)." }, { "www-authenticate": "Bearer" }); }
-      if (tooManyReads(token.id)) return json(res, 429, { error: `More than ${AI_READS_PER_HOUR} calls this hour with this key. Wait a while.` });
       const actor = aiActor(token);
       const raw = await readBody(req, 2_000_000);
       if (raw == null) return json(res, 413, { error: "too big" });
       let msg: unknown;
       try { msg = JSON.parse(raw); } catch { return json(res, 400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }); }
+      if (actor.readOnly) {
+        const calls = toolCalls(msg);
+        for (let i = 0; i < calls.length; i++) if (tooManyReads(token.id)) return json(res, 429, { error: `More than ${AI_READS_PER_HOUR} reads this hour with this key. Wait a while.` });
+        for (const c of calls) {
+          const a = c.params?.arguments ?? {};
+          if (c.params?.name === "read_chapter") logRead(actor, `Chapter ${String(a.chapter)} ${String(a.part ?? "reader")}${a.segment != null ? ` ${String(a.segment)}` : ""}`);
+          if (c.params?.name === "read_codex") logRead(actor, `Codex ${String(a.key)}`);
+        }
+      }
       const answer = (m: unknown) => handleWebRpc(instar, actor, (m && typeof m === "object" ? m : {}) as Record<string, never>, opts.version);
       if (Array.isArray(msg)) {
         const out = msg.map(answer).filter(Boolean);
@@ -364,10 +384,10 @@ export function createWebServer(opts: WebOptions) {
       if (limited(req, "token", 20)) return json(res, 429, { error: "Too many bad keys. Wait 15 minutes." });
       const token = tokenFrom(req, "ai");
       if (!token) { strike(req, "token"); return json(res, 401, { error: "An Instar AI key is required (Authorization: Bearer ...). See /llms.txt" }, { "www-authenticate": "Bearer" }); }
-      if (tooManyReads(token.id)) return json(res, 429, { error: `More than ${AI_READS_PER_HOUR} reads this hour with this key. Wait a while.` });
+      if (method === "GET" && tooManyReads(token.id)) return json(res, 429, { error: `More than ${AI_READS_PER_HOUR} reads this hour with this key. Wait a while.` });
       const actor = aiActor(token);
       const page = aiPage(instar, actor, p, url.searchParams, publicUrl);
-      if (page.read) instar.mutate((s) => { instar.log(s, actor, "read", page.read!); });
+      if (page.read && method === "GET") logRead(actor, page.read);
       return send(res, page.status, page.body, page.type === "md" ? "text/markdown; charset=utf-8" : "application/json; charset=utf-8");
     }
 

@@ -68,6 +68,7 @@ export function aiPage(instar: Instar, actor: Actor, path: string, query: URLSea
     const n = Number(c[1]);
     const part = query.get("part") || "reader";
     const segment = query.get("segment");
+    if (segment != null && !/^\d{1,4}$/.test(segment)) throw new WebError("segment must be a number.", 400);
     const doc = instar.readChapter(actor.role, { chapter: n, part, segment: segment == null ? undefined : Number(segment) });
     const read = `Chapter ${n} ${part}${segment != null ? ` ${segment}` : ""}`;
     if (type === "json") return js({ chapter: doc.chapter, title: doc.title, part: doc.part, version: doc.version, file: doc.file, truncated: doc.truncated, text: doc.text, note: NOTE }, read);

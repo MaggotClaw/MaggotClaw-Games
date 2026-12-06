@@ -549,7 +549,9 @@ async function people(justMade?: { label: string; secret: string }) {
     const days = h("select", { "aria-label": "Link valid for" }, ...[1, 3, 7, 14, 30].map((n) => h("option", { value: String(n), selected: n === 7 }, `${n} days`)));
     const tname = h("input", { type: "text", "aria-label": "Token name", placeholder: "Who uses it (Claude, The Dog Pack, MCG sync)", maxlength: "40" });
     const tkind = h("select", { "aria-label": "Token kind" }, h("option", { value: "ai-read:reader" }, "read-only AI key - finished chapters"), h("option", { value: "ai-read:editor" }, "read-only AI key - drafts and Codex too"), h("option", { value: "ai" }, "full AI key - may check out and propose"), h("option", { value: "sync" }, "sync - the author's PC sends the book"));
-    const tmay = h("input", { type: "checkbox" }) as HTMLInputElement;
+    const tmay = h("input", { type: "checkbox", disabled: true }) as HTMLInputElement;
+    // Only a full AI key may handle access requests: the box is off and greyed for every other kind.
+    tkind.addEventListener("change", () => { tmay.disabled = tkind.value !== "ai"; if (tmay.disabled) tmay.checked = false; });
     frame("People",
       shown,
       h("section", { class: "card" }, h("h3", {}, `Requests (${rq.waiting.length} waiting)`),
@@ -579,7 +581,7 @@ async function people(justMade?: { label: string; secret: string }) {
           h("button", { class: "primary", onclick: async () => {
           try { const [kind, readAs] = tkind.value.split(":"); const r = await api<{ token: string; kind: string }>("/api/tokens", { body: { name: tname.value, kind, readAs, requests: kind === "ai" && tmay.checked } }); once(`${r.kind === "ai-read" ? "Read-only AI key" : `${r.kind} token`} for ${tname.value}`, r.token); } catch (err) { notice((err as Error).message); }
         } }, "Make token")),
-        h("div", { class: "list" }, ...d.tokens.map((t) => h("div", { class: "row" }, h("strong", {}, t.name), h("span", { class: "chip" }, t.read ? `read only, ${t.read}` : t.kind), t.requests && h("span", { class: "chip" }, "handles access requests"), h("span", { class: "muted" }, `last used ${t.lastUsedAt ? when(t.lastUsedAt) : "never"}`),
+        h("div", { class: "list" }, ...d.tokens.map((t) => h("div", { class: "row" }, h("strong", {}, t.name), h("span", { class: "chip" }, t.read === "editor" ? "read only, drafts and Codex too" : t.read ? "read only, finished chapters" : t.kind === "ai" ? "full AI key" : t.kind), t.requests && h("span", { class: "chip" }, "handles access requests"), h("span", { class: "muted" }, `last used ${t.lastUsedAt ? when(t.lastUsedAt) : "never"}`),
           h("button", { class: "ghost", onclick: async () => { if (confirm(`Revoke ${t.name}?`)) { await api(`/api/tokens/${t.id}/revoke`, { body: {} }); people(); } } }, "Revoke"))))));
   } catch (err) { frame("People", errorBox(err)); }
 }

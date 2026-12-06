@@ -21,7 +21,7 @@ The author makes AI keys himself on the People page and hands them over himself.
 - [The Codex](https://instar.maggotclawgames.com/ai/codex.md): the book's bible, for keys that read as an editor. One document at `/ai/codex/<key>.md`.
 - [MCP server](https://instar.maggotclawgames.com/mcp): the same over MCP JSON-RPC, HTTPS POST. Read tools status, list_chapters, read_chapter, list_codex, read_codex, registry_search, canon_names, who_has. Call status first.
 
-A read-only key can change nothing. Reads are logged by key name and chapter, never the text. A key may read 120 times an hour.
+A read-only key can change nothing. Reads are logged by key name and what was read (the first read of each thing per hour), never the text. A read-only key may read 120 times an hour.
 
 ## Optional
 
