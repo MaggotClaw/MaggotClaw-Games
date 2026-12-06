@@ -151,12 +151,12 @@ describe("Web Instar AI door", () => {
     const { web, get, stop } = await start();
     try {
       expect((await (await get("/ai/index.md")).json()).error).toMatch(/key is required/);
-      expect((await (await get("/ai/index.md", "instar_wrong_0000000000000000000000")).json()).error).toMatch(/not known, or it was revoked/);
+      expect((await (await get("/ai/index.md", "instar_wrong_0000000000000000000000")).json()).error).toMatch(/key is not known/);
       const k = web.createToken("test", "Gone", "ai-read");
       web.store.save({ ...web.store.load(), tokens: web.store.load().tokens.map((t) => t.id === k.id ? { ...t, revoked: true } : t) });
       const r = await get("/ai/index.md", k.token);
       expect(r.status).toBe(401);
-      expect((await r.json()).error).toMatch(/not known, or it was revoked/);
+      expect((await r.json()).error).toMatch(/"Gone" was switched off/);
     } finally { stop(); }
   });
 

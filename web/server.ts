@@ -21,7 +21,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, resolve, sep } from "node:path";
-import { atLeast, createInstar, handleWebRpc, isRole, WebError, type Actor, type Person, type Role, type State } from "./core.ts";
+import { atLeast, callWebTool, createInstar, handleWebRpc, isRole, WebError, type Actor, type AiLevel, type Person, type Role, type ServerOps, type State, type Token } from "./core.ts";
 import { b64u, createMcg, type McgOptions } from "./mcg.ts";
 import { createStore } from "./store.ts";
 import { aiPage } from "./aidoor.ts";
@@ -44,6 +44,14 @@ const MAX_SESSIONS = 10;
 const JSON_LIMIT = 1_000_000;
 // AI door reads per key per hour (AI door, 2026-12-06)
 export const AI_READS_PER_HOUR = 120;
+// Give your AI access (2026-12-06): a pairing code works once, for this many minutes; a full-access sign-in may make
+// this many calls an hour; one person may hold this many open codes and this many working AI sign-ins.
+export const PAIR_MINUTES = 10;
+export const AI_FULL_CALLS_PER_HOUR = 600;
+const MAX_OPEN_CODES = 10;
+const MAX_SIGNINS = 25;
+const PAIR_PREFIX = "instar_pair_";
+const END_DAYS = [1, 7, 30, 90, 365];
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 export const newSecret = (prefix: string) => `${prefix}${b64u(randomBytes(32))}`;
@@ -172,10 +180,19 @@ export function createWebServer(opts: WebOptions) {
   }
   const actorOf = (p: Person): Actor => ({ id: p.id, name: p.name, role: p.role, kind: "person" });
 
-  // A clear 401 for an AI: no key at all, or a key that is wrong or was revoked (guide walk, 2026-12-06).
-  const noAiKey = (req: IncomingMessage) => /^Bearer\s+\S+$/i.test(String(req.headers.authorization || ""))
-    ? "This Instar AI key is not known, or it was revoked. Ask the author for a new one. See /llms.txt"
-    : "An Instar AI key is required (Authorization: Bearer ...). See /llms.txt";
+  // A clear 401 for an AI: no key, a wrong key, a pairing code sent as a key, a switched-off or ended sign-in
+  // (guide walk and Give your AI access, 2026-12-06). Tells apart only what the sender already holds.
+  const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  function noAiKey(req: IncomingMessage): string {
+    const m = String(req.headers.authorization || "").match(/^Bearer\s+(\S+)$/i);
+    if (!m) return "An Instar AI key is required (Authorization: Bearer ...). See /llms.txt";
+    if (m[1].startsWith(PAIR_PREFIX)) return "That is a one-time pairing code, not a sign-in. Trade it first: POST {\"code\": \"...\", \"name\": \"<your name>\"} to /ai/pair, then use the key it gives you. See /llms.txt";
+    const t = store.load().tokens.find((x) => x.hash === sha256(m[1]) && x.kind === "ai");
+    if (t?.revoked) return `This Instar AI sign-in "${t.name}" was switched off${t.revokedAt ? ` on ${day(t.revokedAt)}` : ""}. Ask the person who gave you access for a new code (Settings, Give your AI access).`;
+    if (t?.expiresAt && t.expiresAt <= Date.now()) return `This Instar AI sign-in "${t.name}" ended on ${day(t.expiresAt)}. Ask the person who gave you access for a new code (Settings, Give your AI access).`;
+    if (t) return `The person who gave this AI sign-in "${t.name}" is no longer on Instar's list, so it stopped working.`;
+    return "This Instar AI key is not known. Check that all of it was copied, or ask for a new code (Settings, Give your AI access). See /llms.txt";
+  }
   function tokenFrom(req: IncomingMessage, kind: "ai" | "sync") {
     const m = String(req.headers.authorization || "").match(/^Bearer\s+(\S+)$/i);
     if (!m) return null;
@@ -183,6 +200,8 @@ export function createWebServer(opts: WebOptions) {
     const hash = sha256(m[1]);
     const token = s.tokens.find((t) => t.hash === hash && t.kind === kind && !t.revoked);
     if (!token) return null;
+    if (token.expiresAt && token.expiresAt <= Date.now()) return null;
+    if (token.personId && !s.people.some((x) => x.id === token.personId && !x.removed)) return null;
     if (!token.lastUsedAt || Date.now() - token.lastUsedAt > 60_000) { token.lastUsedAt = Date.now(); store.save(s); }
     return token;
   }
@@ -255,7 +274,7 @@ export function createWebServer(opts: WebOptions) {
     });
   }
 
-  function createInvite(by: string, name: unknown, role: unknown, days: unknown) {
+  function createInvite(by: string, name: unknown, role: unknown, days: unknown, actor: Actor | null = null) {
     const cleanName = String(name ?? "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 60);
     if (!cleanName) throw new WebError("Give the person a name (it is how they show up in the book's log).");
     if (!isRole(role)) throw new WebError("role must be owner, editor or reader.");
@@ -263,7 +282,7 @@ export function createWebServer(opts: WebOptions) {
     const code = b64u(randomBytes(18));
     instar.mutate((s) => {
       s.invites.push({ codeHash: sha256(code), role, name: cleanName, createdBy: by, createdAt: Date.now(), expiresAt: Date.now() + d * DAY, usedBy: null, usedAt: null });
-      instar.log(s, by === "command line" ? null : { id: by, name: by, role: "owner", kind: "person" }, "invited", `${cleanName} as ${role} (link valid ${d} days)`);
+      instar.log(s, actor ?? (by === "command line" ? null : { id: by, name: by, role: "owner", kind: "person" }), "invited", `${cleanName} as ${role} (link valid ${d} days)`);
     });
     return { link: `${publicUrl}/invite#${code}`, name: cleanName, role, days: d };
   }
@@ -288,13 +307,179 @@ export function createWebServer(opts: WebOptions) {
     return { id, name: cleanName, kind: read ? "ai-read" : kind, read: read ?? null, requests: mayRequests, token: secret };
   }
 
+  // ---- Give your AI access (2026-12-06) --------------------------------------------------------
+  // A person makes a one-time pairing code in Settings. The AI trades it once at POST /ai/pair for its own lasting
+  // sign-in (a Token with level and personId). Each sign-in is listed by name with level, end date, log and an off switch.
+
+  const cleanLabel = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, max);
+  const isLevel = (v: unknown): v is AiLevel => v === "full" || v === "read";
+
+  function makePairing(person: Person, input: { label?: unknown; level?: unknown; days?: unknown }) {
+    const level: AiLevel = input.level == null || input.level === "" ? "full" : isLevel(input.level) ? input.level : (() => { throw new WebError("level must be full or read."); })();
+    const days = input.days == null || input.days === "" || input.days === "never" ? null : Number(input.days);
+    if (days !== null && !END_DAYS.includes(days)) throw new WebError(`days must be one of ${END_DAYS.join(", ")} or never.`);
+    const label = cleanLabel(input.label, 40) || "My AI";
+    const code = newSecret(PAIR_PREFIX);
+    const pairing = instar.mutate((s) => {
+      s.pairings = s.pairings.filter((x) => Date.now() - x.createdAt < 30 * DAY);   // used and old codes are forgotten after 30 days
+      if (s.pairings.filter((x) => x.personId === person.id && !x.usedAt && !x.cancelled && x.expiresAt > Date.now()).length >= MAX_OPEN_CODES) {
+        throw new WebError(`You already have ${MAX_OPEN_CODES} codes waiting. Cancel one or let them run out (${PAIR_MINUTES} minutes).`, 429);
+      }
+      if (s.tokens.filter((t) => t.personId === person.id && !t.revoked && !(t.expiresAt && t.expiresAt <= Date.now())).length >= MAX_SIGNINS) {
+        throw new WebError(`You already have ${MAX_SIGNINS} AI sign-ins working. Switch one off first.`, 429);
+      }
+      const p = { id: newId(), codeHash: sha256(code), label, level, personId: person.id, personName: person.name, days, createdAt: Date.now(), expiresAt: Date.now() + PAIR_MINUTES * 60_000, usedAt: null, tokenId: null };
+      s.pairings.push(p);
+      instar.log(s, actorOf(person), "made an AI pairing code", `"${label}", ${level === "full" ? "full access" : "read only"}, ${days ? `sign-in lasts ${days} days` : "sign-in lasts until switched off"}`);
+      return p;
+    });
+    return { id: pairing.id, code, label, level, days, expiresAt: pairing.expiresAt, pairUrl: `${publicUrl}/ai/pair`, guide: `${publicUrl}/llms.txt` };
+  }
+
+  // The AI trades its code once. Every refusal says why, in words an AI can pass on.
+  function redeemPairing(codeIn: unknown, nameIn: unknown) {
+    const code = String(codeIn ?? "").trim();
+    if (!code) throw new WebError("Send the pairing code as {\"code\": \"instar_pair_...\"}.");
+    return instar.mutate((s) => {
+      const p = s.pairings.find((x) => x.codeHash === sha256(code));
+      if (!p) throw new WebError("That pairing code is not known. Check that all of it was copied, or ask for a new one (Settings, Give your AI access).", 404);
+      if (p.cancelled) throw new WebError("That pairing code was cancelled. Ask for a new one.", 410);
+      if (p.usedAt) throw new WebError("That pairing code was already used. A code works once. If you lost the key it gave, ask for a new code.", 410);
+      if (p.expiresAt <= Date.now()) throw new WebError(`That pairing code ran out (codes last ${PAIR_MINUTES} minutes). Ask for a new one.`, 410);
+      const person = s.people.find((x) => x.id === p.personId && !x.removed);
+      if (!person) throw new WebError("The person who made this code is no longer on Instar's list.", 410);
+      const name = cleanLabel(nameIn, 40) || p.label;
+      const secret = newSecret("instar_ai_");
+      const token: Token = {
+        id: newId(), name, kind: "ai", hash: sha256(secret), createdBy: person.name, createdAt: Date.now(), lastUsedAt: null,
+        level: p.level, personId: person.id, expiresAt: p.days ? Date.now() + p.days * DAY : null, label: p.label
+      };
+      s.tokens.push(token);
+      p.usedAt = Date.now(); p.tokenId = token.id;
+      instar.log(s, { id: `ai:${token.id}`, name: `AI: ${name}`, role: person.role, kind: "ai" }, "signed in for the first time", `with ${person.name}'s pairing code "${p.label}", ${p.level === "full" ? "full access" : "read only"}`);
+      return {
+        key: secret, name, level: p.level, role: person.role, for: person.name,
+        expiresAt: token.expiresAt ? new Date(token.expiresAt).toISOString() : null,
+        how: `Keep this key safe; it is shown only now. Send it as the header "Authorization: Bearer <key>". MCP: POST JSON-RPC to ${publicUrl}/mcp. Plain HTTP: GET ${publicUrl}/ai/index.md to read, POST {"tool": "...", "arguments": {...}} to ${publicUrl}/ai/call to act. Call the status tool first.`
+      };
+    });
+  }
+
+  // GET /ai/pair: how to trade a code, for an AI that looks before it posts.
+  const pairHelp = () => [
+    "# Trade an Instar pairing code for your own sign-in", "",
+    `A person gave you a one-time code that starts with ${PAIR_PREFIX}. It works once, for ${PAIR_MINUTES} minutes.`, "",
+    "POST this JSON to this address:", "",
+    "```", `POST ${publicUrl}/ai/pair`, "content-type: application/json", "", `{"code": "${PAIR_PREFIX}...", "name": "Claude on MCG"}`, "```", "",
+    "The answer holds your own key. It is shown once. Keep it, and send it as the header Authorization: Bearer <key> from then on.",
+    `Then call the status tool (MCP at ${publicUrl}/mcp, or POST {"tool": "status"} to ${publicUrl}/ai/call). Full details at ${publicUrl}/llms.txt`, ""
+  ].join("\n");
+
+  // What a person sees in Settings: their own AI sign-ins and open codes (the author sees everyone's).
+  function signinView(t: Token, s: State) {
+    const person = t.personId ? s.people.find((x) => x.id === t.personId) : null;
+    const state = t.revoked ? "switched off" : t.expiresAt && t.expiresAt <= Date.now() ? "ended" : person?.removed ? "person removed" : "working";
+    return {
+      id: t.id, name: t.name, label: t.label ?? null,
+      level: t.level ?? (t.read ? "read" : "full"), role: person?.role ?? (t.read ?? "editor"), for: person?.name ?? t.createdBy,
+      createdAt: t.createdAt, lastUsedAt: t.lastUsedAt, expiresAt: t.expiresAt ?? null, state, revokedAt: t.revokedAt ?? null, revokedBy: t.revokedBy ?? null,
+      oldKey: !t.level
+    };
+  }
+  const mayManage = (person: Person, t: Token) => person.role === "owner" || t.personId === person.id;
+  function aiAccessView(person: Person) {
+    const s = store.load();
+    const mine = (t: Token) => t.kind === "ai" && (t.personId === person.id || (person.role === "owner" && !!t));
+    return {
+      levels: { full: "Full access: the AI may do what you may do on these pages.", read: "Read only: the AI may read, and change nothing." },
+      codeMinutes: PAIR_MINUTES, endDays: END_DAYS,
+      signins: s.tokens.filter(mine).filter((t) => !t.revoked || (t.revokedAt && Date.now() - t.revokedAt < 30 * DAY)).sort((a, b) => b.createdAt - a.createdAt).map((t) => signinView(t, s)),
+      codes: s.pairings.filter((p) => (p.personId === person.id || person.role === "owner") && !p.usedAt && !p.cancelled && p.expiresAt > Date.now())
+        .map((p) => ({ id: p.id, label: p.label, level: p.level, for: p.personName, expiresAt: p.expiresAt, days: p.days }))
+    };
+  }
+  function switchOff(person: Person, tokenId: string) {
+    return instar.mutate((s) => {
+      const t = s.tokens.find((x) => x.id === tokenId && x.kind === "ai");
+      if (!t || !mayManage(person, t)) throw new WebError("No such AI sign-in.", 404);
+      if (!t.revoked) {
+        t.revoked = true; t.revokedAt = Date.now(); t.revokedBy = person.name;
+        s.locks = s.locks.filter((l) => l.holderId !== `ai:${t.id}`);
+        instar.log(s, actorOf(person), "switched off an AI sign-in", `"${t.name}"`);
+      }
+      return signinView(t, s);
+    });
+  }
+  function aiLog(person: Person, tokenId: string) {
+    const s = store.load();
+    const t = s.tokens.find((x) => x.id === tokenId && x.kind === "ai");
+    if (!t || !mayManage(person, t)) throw new WebError("No such AI sign-in.", 404);
+    const id = `ai:${t.id}`, who = `AI: ${t.name}`;
+    // Older log lines (before actorId) are matched by name.
+    return s.log.filter((e) => e.actorId === id || (!e.actorId && e.who === who)).slice(-300).reverse();
+  }
+
+  // ---- what a full-access AI may do that lives in this file: people, invitations, the log --------------
+  const ownerOnly = (a: Actor) => { if (a.role !== "owner") throw new WebError("Only the author can do that.", 403); };
+  const serverOps: ServerOps = {
+    list_people: (a) => {
+      ownerOnly(a);
+      const s = store.load();
+      return {
+        people: s.people.filter((x) => !x.removed).map((x) => ({ id: x.id, name: x.name, role: x.role, linked: !!x.sub, lastSeenAt: x.lastSeenAt ? new Date(x.lastSeenAt).toISOString() : null })),
+        invites: s.invites.filter((i) => !i.usedBy && i.expiresAt > Date.now()).map((i) => ({ id: i.codeHash.slice(0, 12), name: i.name, role: i.role, expiresAt: new Date(i.expiresAt).toISOString() })),
+        waitingRequests: s.requests.filter((r) => r.status === "waiting").length
+      };
+    },
+    invite_person: (a, args) => {
+      ownerOnly(a);
+      if (args.role !== "reader" && args.role !== "editor") throw new WebError("An AI invites readers and editors only; only the author makes an owner.", 403);
+      return createInvite(a.name, args.name, args.role, args.days, a);
+    },
+    change_person: (a, args) => {
+      ownerOnly(a);
+      return instar.mutate((s) => {
+        const target = s.people.find((x) => x.id === String(args.id) && !x.removed);
+        if (!target) throw new WebError("No such person.", 404);
+        if (target.role === "owner") throw new WebError("An AI cannot change or remove an owner.", 403);
+        if (args.remove === true) {
+          target.removed = true;
+          s.sessions = s.sessions.filter((x) => x.personId !== target.id);
+          s.locks = s.locks.filter((l) => l.holderId !== target.id);
+          instar.log(s, a, "removed", `${target.name} (was ${target.role})`);
+        } else if (args.role === "reader" || args.role === "editor") {
+          const was = target.role;
+          target.role = args.role;
+          instar.log(s, a, "changed access", `${target.name} is now ${target.role} (was ${was})`);
+        } else throw new WebError("Say role (reader or editor) or remove: true.");
+        return { ok: true, id: target.id, name: target.name, role: target.role, removed: target.removed === true };
+      });
+    },
+    cancel_invite: (a, args) => {
+      ownerOnly(a);
+      const prefix = String(args.id ?? "");
+      if (!/^[a-f0-9]{12}$/.test(prefix)) throw new WebError("id must be the 12-letter id list_people gives.");
+      return instar.mutate((s) => {
+        const gone = s.invites.filter((i) => i.codeHash.startsWith(prefix) && !i.usedBy);
+        s.invites = s.invites.filter((i) => !gone.includes(i));
+        for (const i of gone) instar.log(s, a, "cancelled an invitation", `${i.name} (${i.role})`);
+        return { cancelled: gone.length };
+      });
+    },
+    read_log: (a, args) => {
+      ownerOnly(a);
+      const n = Math.min(500, Math.max(1, Number(args.limit) || 100));
+      return store.load().log.slice(-n).reverse().map((e) => ({ ...e, at: new Date(e.at).toISOString() }));
+    }
+  };
+
   // Reads per ai key per hour, in memory (a restart starts the count again).
   const reads = new Map<string, { n: number; at: number }>();
-  function tooManyReads(tokenId: string): boolean {
+  function tooManyReads(tokenId: string, max = AI_READS_PER_HOUR): boolean {
     const r = reads.get(tokenId);
     if (!r || Date.now() - r.at > 3600_000) { reads.set(tokenId, { n: 1, at: Date.now() }); return false; }
     r.n++;
-    return r.n > AI_READS_PER_HOUR;
+    return r.n > max;
   }
   // The log keeps the first read of each thing per key per hour, so reads never push out the book's own history.
   const readLogged = new Map<string, number>();
@@ -320,10 +505,20 @@ export function createWebServer(opts: WebOptions) {
   }
   // Only read-only keys are counted, and only their tool calls (full keys work as before, 2026-12-06 review).
   const toolCalls = (msg: unknown) => (Array.isArray(msg) ? msg : [msg]).filter((m) => m && typeof m === "object" && (m as { method?: unknown }).method === "tools/call") as Array<{ params?: { name?: unknown; arguments?: Record<string, unknown> } }>;
-  const aiActor = (token: { id: string; name: string; requests?: boolean; read?: "reader" | "editor" }): Actor =>
-    token.read
+  // A paired sign-in borrows its person's role as it is now: never more than they have, and less if they lose some.
+  const aiActor = (token: Token): Actor => {
+    if (token.level && token.personId) {
+      const person = store.load().people.find((x) => x.id === token.personId && !x.removed);
+      const role: Role = person ? person.role : "reader";
+      return token.level === "read"
+        ? { id: `ai:${token.id}`, name: `AI: ${token.name}`, role, kind: "ai", readOnly: true }
+        : { id: `ai:${token.id}`, name: `AI: ${token.name}`, role, kind: "ai", full: true, mayHandleRequests: role === "owner" };
+    }
+    return token.read
       ? { id: `ai:${token.id}`, name: `AI: ${token.name}`, role: token.read, kind: "ai", readOnly: true }
       : { id: `ai:${token.id}`, name: `AI: ${token.name}`, role: "editor", kind: "ai", mayHandleRequests: token.requests === true };
+  };
+  const callsPerHour = (actor: Actor) => actor.full ? AI_FULL_CALLS_PER_HOUR : AI_READS_PER_HOUR;
 
   // ---- static files -------------------------------------------------------------------
 
@@ -376,14 +571,16 @@ export function createWebServer(opts: WebOptions) {
       if (raw == null) return json(res, 413, { error: "too big" });
       let msg: unknown;
       try { msg = JSON.parse(raw); } catch { return json(res, 400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }); }
-      if (actor.readOnly) {
+      // Read-only keys and paired sign-ins are counted per hour; the old full keys work as before (2026-12-06 review).
+      if (actor.readOnly || actor.full) {
         const calls = toolCalls(msg);
-        for (let i = 0; i < calls.length; i++) if (tooManyReads(token.id)) return json(res, 429, { error: `More than ${AI_READS_PER_HOUR} reads this hour with this key. Wait a while.` });
+        for (let i = 0; i < calls.length; i++) if (tooManyReads(token.id, callsPerHour(actor))) return json(res, 429, { error: `More than ${callsPerHour(actor)} calls this hour with this sign-in. Wait a while.` });
       }
-      // Read-only keys: a read is logged only after it worked, and the line is built from what was read, never from the caller's arguments (2026-12-06 review round 2).
+      // A read is logged only after it worked, and the line is built from what was read, never from the caller's arguments (2026-12-06 review round 2).
+      // Changes are logged by web/core.ts itself, under this sign-in's name and id.
       const answer = (m: unknown) => {
-        const out = handleWebRpc(instar, actor, (m && typeof m === "object" ? m : {}) as Record<string, never>, opts.version);
-        if (actor.readOnly && toolCalls(m).length) logToolRead(actor, toolCalls(m)[0], out);
+        const out = handleWebRpc(instar, actor, (m && typeof m === "object" ? m : {}) as Record<string, never>, opts.version, serverOps);
+        if ((actor.readOnly || actor.full) && toolCalls(m).length) logToolRead(actor, toolCalls(m)[0], out);
         return out;
       };
       if (Array.isArray(msg)) {
@@ -394,14 +591,49 @@ export function createWebServer(opts: WebOptions) {
       return out ? json(res, 200, out) : send(res, 202, "");
     }
 
+    // ---- Give your AI access: the AI trades its one-time pairing code for its own sign-in (2026-12-06) ----
+    if (p === "/ai/pair") {
+      if (method === "GET") return send(res, 200, pairHelp(), "text/markdown; charset=utf-8");
+      if (method !== "POST") return json(res, 405, { error: "POST {\"code\": \"...\", \"name\": \"...\"} to /ai/pair" }, { allow: "GET, POST" });
+      if (limited(req, "pair", 10)) return json(res, 429, { error: "Too many wrong pairing codes from here. Wait 15 minutes." });
+      const raw = await readBody(req, 10_000);
+      let body: { code?: unknown; name?: unknown } = {};
+      try { body = JSON.parse(raw || "{}"); } catch { return json(res, 400, { error: "Send JSON: {\"code\": \"instar_pair_...\", \"name\": \"<your name>\"}" }); }
+      try { return json(res, 200, redeemPairing(body.code, body.name)); }
+      catch (err) { strike(req, "pair"); throw err; }
+    }
+
+    // ---- the same tools as /mcp, as plain JSON, for an AI with no MCP client (2026-12-06) ----
+    if (p === "/ai/call") {
+      if (method !== "POST") return json(res, 405, { error: "POST {\"tool\": \"status\", \"arguments\": {}} to /ai/call" }, { allow: "POST" });
+      if (limited(req, "token", 20)) return json(res, 429, { error: "Too many bad keys. Wait 15 minutes." });
+      const token = tokenFrom(req, "ai");
+      if (!token) { strike(req, "token"); return json(res, 401, { error: noAiKey(req) }, { "www-authenticate": "Bearer" }); }
+      const actor = aiActor(token);
+      if (tooManyReads(token.id, callsPerHour(actor))) return json(res, 429, { error: `More than ${callsPerHour(actor)} calls this hour with this sign-in. Wait a while.` });
+      const raw = await readBody(req, 2_000_000);
+      if (raw == null) return json(res, 413, { error: "too big" });
+      let body: { tool?: unknown; arguments?: unknown } = {};
+      try { body = JSON.parse(raw || "{}"); } catch { return json(res, 400, { error: "Send JSON: {\"tool\": \"...\", \"arguments\": {...}}" }); }
+      const name = typeof body.tool === "string" ? body.tool : "";
+      const args = (body.arguments && typeof body.arguments === "object" ? body.arguments : {}) as Record<string, unknown>;
+      const out = callWebTool(instar, actor, name, args, serverOps);
+      logToolRead(actor, { params: { name, arguments: args } }, { result: out });
+      const text = out.content[0]?.text ?? "";
+      if (out.isError) return json(res, 400, { error: text });
+      let value: unknown = text;
+      try { value = JSON.parse(text); } catch { /* plain text */ }
+      return json(res, 200, { tool: name, result: value });
+    }
+
     // ---- the AI door as plain Markdown or JSON (AI door, 2026-12-06) ----
     if (p === "/ai" || p.startsWith("/ai/")) {
       if (method !== "GET" && method !== "HEAD") return json(res, 405, { error: "GET only. The AI door is read only." }, { allow: "GET, HEAD" });
       if (limited(req, "token", 20)) return json(res, 429, { error: "Too many bad keys. Wait 15 minutes." });
       const token = tokenFrom(req, "ai");
       if (!token) { strike(req, "token"); return json(res, 401, { error: noAiKey(req) }, { "www-authenticate": "Bearer" }); }
-      if (method === "GET" && tooManyReads(token.id)) return json(res, 429, { error: `More than ${AI_READS_PER_HOUR} reads this hour with this key. Wait a while.` });
       const actor = aiActor(token);
+      if (method === "GET" && tooManyReads(token.id, callsPerHour(actor))) return json(res, 429, { error: `More than ${callsPerHour(actor)} calls this hour with this sign-in. Wait a while.` });
       const page = aiPage(instar, actor, p, url.searchParams, publicUrl);
       if (page.read && method === "GET") logRead(actor, page.read);
       return send(res, page.status, page.body, page.type === "md" ? "text/markdown; charset=utf-8" : "application/json; charset=utf-8");
@@ -563,6 +795,35 @@ export function createWebServer(opts: WebOptions) {
         const body = await readJson(req);
         return json(res, 200, instar.decide(actor, m[1], body.decision, body.reason));
       }
+
+      // ---- Settings, Give your AI access (2026-12-06): any signed-in person, for their own AIs (the author sees all) ----
+      if (p === "/api/ai-access" && method === "GET") return json(res, 200, aiAccessView(person));
+      if (p === "/api/ai-access/codes" && method === "POST") {
+        if (limited(req, "paircode", 30)) return json(res, 429, { error: "That is a lot of codes. Wait 15 minutes." });
+        strike(req, "paircode");
+        return json(res, 200, makePairing(person, await readJson(req, 10_000)));
+      }
+      if ((m = p.match(/^\/api\/ai-access\/codes\/([A-Za-z0-9_-]+)\/cancel$/)) && method === "POST") {
+        const codeId = m[1];
+        return json(res, 200, instar.mutate((s) => {
+          const c = s.pairings.find((x) => x.id === codeId && (x.personId === person.id || person.role === "owner"));
+          if (!c) throw new WebError("No such code.", 404);
+          if (!c.usedAt && !c.cancelled) { c.cancelled = true; instar.log(s, actor, "cancelled an AI pairing code", `"${c.label}"`); }
+          return { ok: true };
+        }));
+      }
+      if ((m = p.match(/^\/api\/ai-access\/([A-Za-z0-9_-]+)\/switch-off$/)) && method === "POST") return json(res, 200, switchOff(person, m[1]));
+      // Regenerate: switch the old sign-in off and make a new code with the same name, level and length.
+      if ((m = p.match(/^\/api\/ai-access\/([A-Za-z0-9_-]+)\/new-code$/)) && method === "POST") {
+        const t = store.load().tokens.find((x) => x.id === m![1] && x.kind === "ai");
+        if (!t || !mayManage(person, t)) throw new WebError("No such AI sign-in.", 404);
+        const level: AiLevel = t.level ?? (t.read ? "read" : "full");
+        const days = t.expiresAt ? END_DAYS.find((d) => Math.abs(t.expiresAt! - t.createdAt - d * DAY) < DAY) ?? null : null;
+        switchOff(person, t.id);
+        const owner = t.personId ? store.load().people.find((x) => x.id === t.personId && !x.removed) : null;
+        return json(res, 200, makePairing(owner ?? person, { label: t.name, level, days }));
+      }
+      if ((m = p.match(/^\/api\/ai-access\/([A-Za-z0-9_-]+)\/log$/)) && method === "GET") return json(res, 200, aiLog(person, m[1]));
 
       // ---- the author's page: people, invitations, tokens, log ----
       if (p === "/api/log") { owner(); return json(res, 200, store.load().log.slice(-500).reverse()); }
