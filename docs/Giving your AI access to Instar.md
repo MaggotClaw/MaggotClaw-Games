@@ -2,7 +2,7 @@
 
 Instar is a book program. It has a website (instar.maggotclawgames.com) and a desktop program for Windows. This page says how to let an AI such as Claude read your book in Instar, how to check it works, and how to take the access away again. It takes about five minutes.
 
-Your AI only ever gets **read** access this way. It cannot change, delete or send anything.
+Through the web door and the desktop door your AI only gets **read** access. It cannot change, delete or send anything. Looking into the desktop program (step 6) is different, there the AI can press the program's buttons, so only turn it on while you want that.
 
 ## What the AI can see
 
@@ -42,7 +42,7 @@ With the key copied, open PowerShell in the tools folder and run
 powershell -ExecutionPolicy Bypass -File .\instar-key.ps1 -Save
 ```
 
-It stores the key in **Windows Credential Manager** under the name **Instar AI key (MCG chats)** and clears the clipboard. Only your Windows user can read it. To see it is there, run `.\instar-key.ps1 -Check` (it never prints the key).
+It stores the key in **Windows Credential Manager** under the name **Instar AI key (MCG chats)** and clears the clipboard. Only your Windows user can read it. To see it is there, run `.\instar-key.ps1 -Check` (it never prints the key). Running `.\instar-key.ps1` with nothing after it does print the key, that is how Claude gets it, so do not run it that way while someone watches your screen.
 
 ## 4. Connect your AI
 
