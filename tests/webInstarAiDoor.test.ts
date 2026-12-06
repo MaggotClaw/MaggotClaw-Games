@@ -107,7 +107,7 @@ describe("Web Instar AI door", () => {
   it("refuses a read-only key that would handle access requests, and counts reads per key per hour", async () => {
     const { web, get, stop } = await start();
     try {
-      expect(() => web.createToken("test", "x", "ai-read", true)).toThrow(/full ai token/);
+      expect(() => web.createToken("test", "x", "ai-read", true)).toThrow(/full AI key/);
       expect(() => web.createToken("test", "x", "ai-read", false, "owner")).toThrow(/reader or editor/);
       const key = web.createToken("test", "Busy", "ai-read");
       expect(key.read).toBe("reader");

@@ -67,7 +67,7 @@ function frame(title: string, ...content: Child[]) {
   const nav = me.person ? h("nav", { class: "nav", "aria-label": "Main" },
     h("a", { href: "#/" }, "Chapters"),
     isEditor() && h("a", { href: "#/codex" }, "Codex"),
-    isOwner() && h("a", { href: "#/review" }, "Review"),
+    isOwner() && h("a", { href: "#/review" }, "Proposed changes"),
     isOwner() && h("a", { href: "#/people" }, "People", me.waitingRequests ? h("span", { class: "chip badge", title: "access requests waiting" }, String(me.waitingRequests)) : null),
     isOwner() && h("a", { href: "#/log" }, "Log"),
     h("a", { href: "#/settings" }, "Settings"),
@@ -118,7 +118,7 @@ function signedOut() {
       h("p", {}, `${me.project} is being written. Its chapters are read here by invited people only.`),
       me.mcg
         ? h("div", { class: "actions signin" },
-            h("a", { class: "button primary", href: "/auth/mcg/start" }, "Sign in to request access"),
+            h("a", { class: "button primary", href: "/auth/mcg/start" }, "Sign in with MaggotClaw"),
             h("span", { class: "muted caption" }, "Uses your MaggotClaw account"))
         : h("p", { class: "muted" }, "Open the invitation link the author sent you."),
       h("p", { class: "muted" }, "Got an invitation link? Open it first; it signs you up. Not on the list yet? Sign in with your MaggotClaw account (or make one free on the next screen), then send your request on the page that follows. ",
@@ -480,7 +480,7 @@ function diff(a: string, b: string): Array<{ kind: "same" | "del" | "add"; text:
 }
 
 async function review() {
-  frame("Review", skeleton());
+  frame("Proposed changes", skeleton());
   try {
     const [waiting, done, comments] = await Promise.all([
       api<Proposal[]>("/api/proposals?status=waiting"),
@@ -498,19 +498,19 @@ async function review() {
         h("p", { class: "muted" }, `Against ${p.baseFile}${p.baseVersion ? ` (v${p.baseVersion})` : ""} · ${when(p.at)}${p.note ? ` · "${p.note}"` : ""}`),
         h("div", { class: "diff" }, ...lines.map((d) => h("div", { class: `d-${d.kind}` }, (d.kind === "add" ? "+ " : d.kind === "del" ? "- " : "  ") + d.text))),
         p.status === "waiting" && h("div", { class: "toolbar" }, reason,
-          h("button", { class: "primary", onclick: async () => { await api(`/api/proposals/${p.id}/decide`, { body: { decision: "approved", reason: reason.value } }); notice("Approved. Your PC picks it up into 04 Proposed Changes on the next sync; apply it in Instar.", "ok"); review(); } }, "Approve"),
-          h("button", { onclick: async () => { await api(`/api/proposals/${p.id}/decide`, { body: { decision: "rejected", reason: reason.value } }); review(); } }, "Turn down"))));
+          h("button", { class: "primary", onclick: async () => { await api(`/api/proposals/${p.id}/decide`, { body: { decision: "approve", reason: reason.value } }); notice("Approved. Your PC picks it up into 04 Proposed Changes on the next sync; apply it in Instar.", "ok"); review(); } }, "Approve"),
+          h("button", { onclick: async () => { await api(`/api/proposals/${p.id}/decide`, { body: { decision: "turn_down", reason: reason.value } }); review(); } }, "Turn down"))));
       detail.scrollIntoView({ behavior: "smooth" });
     };
-    frame("Review",
+    frame("Proposed changes",
       h("section", { class: "card" }, h("h3", {}, `Proposed changes waiting (${waiting.length})`),
         waiting.length ? h("div", { class: "list" }, ...waiting.map((p) => h("button", { class: "row-link", onclick: () => showProposal(p) }, `Chapter ${p.chapter} · ${p.part} · ${p.byName} · ${p.chars.toLocaleString()} characters · ${when(p.at)}`))) : h("p", { class: "muted" }, "Nothing waiting.")),
       detail,
       h("section", { class: "card" }, h("h3", {}, `Comments without an answer (${open.length})`),
         h("div", { class: "list" }, ...open.map((c) => h("a", { class: "row-link", href: `#/read/${c.chapter}` }, `Chapter ${c.chapter} · ${c.byName}: ${c.text.slice(0, 120)}`)))),
       h("section", { class: "card" }, h("h3", {}, "Decided"),
-        h("div", { class: "list" }, ...done.filter((p) => p.status !== "waiting").slice(-30).reverse().map((p) => h("button", { class: "row-link", onclick: () => showProposal(p) }, `${p.status.charAt(0).toUpperCase()}${p.status.slice(1)} · chapter ${p.chapter} · ${p.byName}${p.reason ? ` · ${p.reason}` : ""}`)))));
-  } catch (err) { frame("Review", errorBox(err)); }
+        h("div", { class: "list" }, ...done.filter((p) => p.status !== "waiting").slice(-30).reverse().map((p) => h("button", { class: "row-link", onclick: () => showProposal(p) }, `${p.status === "rejected" ? "Turned down" : p.status.charAt(0).toUpperCase() + p.status.slice(1)} · chapter ${p.chapter} · ${p.byName}${p.reason ? ` · ${p.reason}` : ""}`)))));
+  } catch (err) { frame("Proposed changes", errorBox(err)); }
 }
 
 // ---- people, invitations, tokens (the author) ----------------------------------------------
@@ -549,8 +549,8 @@ async function people(justMade?: { label: string; secret: string }) {
     const name = h("input", { type: "text", "aria-label": "Their name", placeholder: "Their name", maxlength: "60" });
     const role = h("select", { "aria-label": "Role" }, h("option", { value: "reader" }, "reader"), h("option", { value: "editor" }, "editor"), h("option", { value: "owner" }, "owner"));
     const days = h("select", { "aria-label": "Link valid for" }, ...[1, 3, 7, 14, 30].map((n) => h("option", { value: String(n), selected: n === 7 }, `${n} days`)));
-    const tname = h("input", { type: "text", "aria-label": "Token name", placeholder: "Who uses it (Claude, The Dog Pack, MCG sync)", maxlength: "40" });
-    const tkind = h("select", { "aria-label": "Token kind" }, h("option", { value: "ai-read:reader" }, "read-only AI key - finished chapters"), h("option", { value: "ai-read:editor" }, "read-only AI key - drafts and Codex too"), h("option", { value: "ai" }, "full AI key - may check out and propose"), h("option", { value: "sync" }, "sync - the author's PC sends the book"));
+    const tname = h("input", { type: "text", "aria-label": "Key name", placeholder: "Who uses it (Rosie's Claude, Author's PC sync)", maxlength: "40" });
+    const tkind = h("select", { "aria-label": "Key kind" }, h("option", { value: "ai-read:reader" }, "read-only AI key - finished chapters"), h("option", { value: "ai-read:editor" }, "read-only AI key - drafts and Codex too"), h("option", { value: "ai" }, "full AI key - may check out and propose"), h("option", { value: "sync" }, "sync key - the author's PC sends the book"));
     const tmay = h("input", { type: "checkbox", disabled: true }) as HTMLInputElement;
     // Only a full AI key may handle access requests: the box is off and greyed for every other kind.
     // Editor-level read key: say plainly what it opens before the key is made (Master Q2 C, 2026-12-06).
@@ -584,11 +584,11 @@ async function people(justMade?: { label: string; secret: string }) {
         h("div", { class: "toolbar" }, tname, tkind,
           h("label", { class: "check", title: "Off unless you tick it. Lets this AI list and approve/turn down access requests on your word (never make an owner)." }, tmay, "may handle access requests"),
           h("button", { class: "primary", onclick: async () => {
-          try { const [kind, readAs] = tkind.value.split(":"); const r = await api<{ token: string; kind: string }>("/api/tokens", { body: { name: tname.value, kind, readAs, requests: kind === "ai" && tmay.checked } }); once(`${r.kind === "ai-read" ? "Read-only AI key" : `${r.kind} token`} for ${tname.value}`, r.token); } catch (err) { notice((err as Error).message); }
-        } }, "Make token")),
+          try { const [kind, readAs] = tkind.value.split(":"); const r = await api<{ token: string; kind: string }>("/api/tokens", { body: { name: tname.value, kind, readAs, requests: kind === "ai" && tmay.checked } }); once(`${r.kind === "ai-read" ? "Read-only AI key" : `${r.kind === "sync" ? "Sync" : "Full AI"} key`} for ${tname.value}`, r.token); } catch (err) { notice((err as Error).message); }
+        } }, "Make key")),
         twarn,
-        h("div", { class: "list" }, ...d.tokens.map((t) => h("div", { class: "row" }, h("strong", {}, t.name), h("span", { class: "chip" }, t.read === "editor" ? "read only, drafts and Codex too" : t.read ? "read only, finished chapters" : t.kind === "ai" ? "full AI key" : t.kind), t.requests && h("span", { class: "chip" }, "handles access requests"), h("span", { class: "muted" }, `last used ${t.lastUsedAt ? when(t.lastUsedAt) : "never"}`),
-          h("button", { class: "ghost", onclick: async () => { if (confirm(`Revoke ${t.name}?`)) { await api(`/api/tokens/${t.id}/revoke`, { body: {} }); people(); } } }, "Revoke"))))));
+        h("div", { class: "list" }, ...d.tokens.map((t) => h("div", { class: "row" }, h("strong", {}, t.name), h("span", { class: "chip" }, t.read === "editor" ? "read only, drafts and Codex too" : t.read ? "read only, finished chapters" : t.kind === "ai" ? "full AI key" : "sync key"), t.requests && h("span", { class: "chip" }, "handles access requests"), h("span", { class: "muted" }, `last used ${t.lastUsedAt ? when(t.lastUsedAt) : "never"}`),
+          h("button", { class: "ghost", onclick: async () => { if (confirm(`Revoke ${t.name}?`)) { await api(`/api/tokens/${t.id}/revoke`, { body: {} }); people(); } } }, "Revoke key"))))));
   } catch (err) { frame("People", errorBox(err)); }
 }
 
@@ -705,6 +705,8 @@ async function route() {
   if (path === "/people" && isOwner()) return people();
   if (path === "/log" && isOwner()) return changeLog();
   if (path === "/settings") return settings();
+  // A page this person may not open, or one that does not exist, says so instead of a silent jump (2026-12-06 audit).
+  if (path !== "/") setTimeout(() => notice(`That page (${path}) is not open to you, or it does not exist. Here are the chapters.`), 300);
   return chapters();
 }
 

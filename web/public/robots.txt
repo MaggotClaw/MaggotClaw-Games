@@ -1,3 +1,7 @@
 User-agent: *
 Allow: /llms.txt
+Allow: /ai/
+Allow: /ai/pair
+Allow: /mcp
+Allow: /healthz
 Disallow: /

@@ -291,9 +291,9 @@ export function createWebServer(opts: WebOptions) {
   // kind "ai-read" (AI door, 2026-12-06): a read-only ai key that reads as readAs (reader by default) and changes nothing.
   function createToken(by: string, name: unknown, kindIn: unknown, requests: unknown = false, readAs: unknown = "reader") {
     const cleanName = String(name ?? "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40);
-    if (!cleanName) throw new WebError("Name the token (who will use it, e.g. Claude, The Dog Pack, MCG sync).");
+    if (!cleanName) throw new WebError("Name the key (who will use it, e.g. Rosie's Claude, Author's PC sync).");
     if (kindIn !== "ai" && kindIn !== "sync" && kindIn !== "ai-read") throw new WebError("kind must be ai, ai-read or sync.");
-    if (requests === true && kindIn !== "ai") throw new WebError("Only a full ai token can handle access requests.");
+    if (requests === true && kindIn !== "ai") throw new WebError("Only a full AI key can handle access requests.");
     const read = kindIn === "ai-read" ? (readAs === "editor" ? "editor" : readAs === "reader" || readAs == null ? "reader" : null) : undefined;
     if (read === null) throw new WebError("A read-only key reads as reader or editor.");
     const kind = kindIn === "sync" ? "sync" : "ai";
@@ -563,7 +563,7 @@ export function createWebServer(opts: WebOptions) {
     // ---- the AI door over HTTPS ----
     if (p === "/mcp") {
       if (method !== "POST") return json(res, 405, { error: "POST JSON-RPC to /mcp" }, { allow: "POST" });
-      if (limited(req, "token", 20)) return json(res, 429, { error: "Too many bad tokens. Wait 15 minutes." });
+      if (limited(req, "token", 20)) return json(res, 429, { error: "Too many bad keys. Wait 15 minutes." });
       const token = tokenFrom(req, "ai");
       if (!token) { strike(req, "token"); return json(res, 401, { error: noAiKey(req) }, { "www-authenticate": "Bearer" }); }
       const actor = aiActor(token);
@@ -641,9 +641,9 @@ export function createWebServer(opts: WebOptions) {
 
     // ---- the author's PC sends the book up ----
     if (p.startsWith("/api/sync")) {
-      if (limited(req, "token", 20)) return json(res, 429, { error: "Too many bad tokens. Wait 15 minutes." });
+      if (limited(req, "token", 20)) return json(res, 429, { error: "Too many bad keys. Wait 15 minutes." });
       const token = tokenFrom(req, "sync");
-      if (!token) { strike(req, "token"); return json(res, 401, { error: "A sync token is required." }); }
+      if (!token) { strike(req, "token"); return json(res, 401, { error: "A sync key is required." }); }
       if (p === "/api/sync" && method === "POST") {
         const raw = await readBody(req, opts.maxSyncBytes ?? 80_000_000);
         if (raw == null) return json(res, 413, { error: "The book bundle is too big." });
@@ -888,7 +888,7 @@ export function createWebServer(opts: WebOptions) {
         const tokenId = m[1];
         return json(res, 200, instar.mutate((s) => {
           const t = s.tokens.find((x) => x.id === tokenId);
-          if (!t) throw new WebError("No such token.", 404);
+          if (!t) throw new WebError("No such key.", 404);
           t.revoked = true;
           s.locks = s.locks.filter((l) => l.holderId !== `ai:${t.id}`);
           instar.log(s, actor, "revoked a token", `${t.kind} token "${t.name}"`);

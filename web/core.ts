@@ -497,13 +497,16 @@ export function createInstar(io: InstarIO) {
   // folder on the next sync, where a person applies them in the program.
   function decide(actor: Actor, id: unknown, decision: unknown, reason?: unknown) {
     if (actor.role !== "owner") throw new WebError("Only the author approves changes.", 403);
-    if (decision !== "approved" && decision !== "rejected") throw new WebError("decision must be approved or rejected.");
+    // One word for both decide calls (2026-12-06 audit): approve or turn_down. The old approved/rejected still work.
+    const d = String(decision ?? "");
+    const status: ProposalStatus | null = d === "approve" || d === "approved" ? "approved" : d === "turn_down" || d === "turned_down" || d === "reject" || d === "rejected" ? "rejected" : null;
+    if (!status) throw new WebError("decision must be approve or turn_down.");
     return mutate((s) => {
       const p = s.proposals.find((x) => x.id === String(id));
       if (!p) throw new WebError("No such proposal.", 404);
       if (p.status !== "waiting") throw new WebError(`That change was already ${p.status}.`, 409);
-      p.status = decision; p.decidedBy = actor.name; p.decidedAt = io.now(); p.reason = clean(reason, MAX_NOTE) || null;
-      log(s, actor, decision === "approved" ? "approved a change" : "turned down a change", `Chapter ${p.chapter} by ${p.byName}`);
+      p.status = status; p.decidedBy = actor.name; p.decidedAt = io.now(); p.reason = clean(reason, MAX_NOTE) || null;
+      log(s, actor, status === "approved" ? "approved a change" : "turned down a change", `Chapter ${p.chapter} by ${p.byName}`);
       return p;
     });
   }
@@ -660,11 +663,11 @@ export const COMMENT_TOOLS = [
 ];
 export const EDITOR_TOOLS = [
   { name: "answer_comment", description: "Answer a comment (the reader sees the answer), or hide it with hide: true.", inputSchema: { type: "object", properties: { id: { type: "string" }, answer: { type: "string" }, hide: { type: "boolean" } }, required: ["id"], additionalProperties: false } },
-  { name: "list_changes", description: "Proposed changes (the Review page): waiting, approved or rejected. Editors see their own, the author sees all.", inputSchema: { type: "object", properties: { status: { type: "string", enum: ["waiting", "approved", "rejected"] } }, additionalProperties: false } },
+  { name: "list_changes", description: "Proposed changes (the Proposed changes page): waiting, approved or rejected (turned down). Editors see their own, the author sees all.", inputSchema: { type: "object", properties: { status: { type: "string", enum: ["waiting", "approved", "rejected"] } }, additionalProperties: false } },
   { name: "read_change", description: "One proposed change: its text and the text it was written against.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false } }
 ];
 export const OWNER_TOOLS = [
-  { name: "decide_change", description: "Approve or turn down a proposed change (the Review page). An approved change goes to the author's PC on the next sync, into 04 Proposed Changes; the book itself is never overwritten here.", inputSchema: { type: "object", properties: { id: { type: "string" }, decision: { type: "string", enum: ["approved", "rejected"] }, reason: { type: "string" } }, required: ["id", "decision"], additionalProperties: false } },
+  { name: "decide_change", description: "Approve or turn down a proposed change (the Proposed changes page). An approved change goes to the author's PC on the next sync, into 04 Proposed Changes; the book itself is never overwritten here.", inputSchema: { type: "object", properties: { id: { type: "string" }, decision: { type: "string", enum: ["approve", "turn_down"] }, reason: { type: "string" } }, required: ["id", "decision"], additionalProperties: false } },
   { name: "list_people", description: "The People page: everyone on the list with their role, open invitations, and how many access requests wait.", inputSchema: NO_ARGS },
   { name: "invite_person", description: "Make an invitation link for someone (reader or editor). Give the link to the author to pass on. days = how long the link works, 1 to 30, default 7.", inputSchema: { type: "object", properties: { name: { type: "string" }, role: { type: "string", enum: ["reader", "editor"] }, days: { type: "integer", minimum: 1, maximum: 30 } }, required: ["name", "role"], additionalProperties: false } },
   { name: "change_person", description: "Change someone's role (reader or editor), or remove them with remove: true. Owners cannot be changed by an AI.", inputSchema: { type: "object", properties: { id: { type: "string" }, role: { type: "string", enum: ["reader", "editor"] }, remove: { type: "boolean" } }, required: ["id"], additionalProperties: false } },

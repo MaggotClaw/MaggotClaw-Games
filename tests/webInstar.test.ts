@@ -138,9 +138,13 @@ describe("proposed changes never touch the book", () => {
     expect(() => w.instar.decide(editor, p.id, "approved")).toThrow(/Only the author/);
     expect(w.instar.decide(owner, p.id, "approved", "yes").status).toBe("approved");
     expect(() => w.instar.decide(owner, p.id, "rejected")).toThrow(/already approved/);
+    expect(() => w.instar.decide(owner, p.id, "maybe")).toThrow(/approve or turn_down/);
     expect(w.instar.proposalText(owner, p.id).baseText).toContain("Draft.");
     expect(w.instar.proposals(editor)).toHaveLength(1);
     expect(w.instar.proposals(reader)).toHaveLength(0);
+    w.instar.checkout(editor, 2);
+    const q = w.instar.propose(editor, { chapter: 2, text: "Other." });
+    expect(w.instar.decide(owner, q.id, "turn_down", "no").status).toBe("rejected");
   });
   it("refuses empty and oversized text", () => {
     const w = world();
