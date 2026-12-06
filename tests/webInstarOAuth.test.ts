@@ -160,6 +160,34 @@ describe("Sign in with Instar for AI apps", () => {
     } finally { t.stop(); }
   });
 
+  it("counts every registration from one place, and keyless looks at /mcp never lock out good keys", async () => {
+    const t = await start();
+    try {
+      for (let i = 0; i < 30; i++) expect((await t.register({ client_name: `App ${i}`, redirect_uris: [CALLBACK] })).status).toBe(201);
+      expect((await t.register({ client_name: "One more", redirect_uris: [CALLBACK] })).status).toBe(429);
+      expect((await t.register(null)).status).toBe(429);
+
+      const owner = await t.person("Maggot", "owner");
+      for (let i = 0; i < 25; i++) expect((await t.mcp(null, "initialize")).status).toBe(401);
+      const k = t.web.createToken("test", "Old key", "ai");
+      expect((await t.mcp(k.token, "tools/list")).status).toBe(200);
+      expect(owner).toBeTruthy();
+    } finally { t.stop(); }
+  });
+
+  it("a malformed ask is shown on Instar's page, never sent on to the app's address", async () => {
+    const t = await start();
+    try {
+      const reg = await (await t.register({ client_name: "Claude", redirect_uris: [CALLBACK] })).json();
+      const q = new URLSearchParams({ response_type: "token", client_id: reg.client_id, redirect_uri: CALLBACK, code_challenge: "a".repeat(43), code_challenge_method: "S256" });
+      const r = await fetch(`${t.base}/authorize?${q}`, { redirect: "manual" });
+      expect(r.status).toBe(400);
+      expect(r.headers.get("location")).toBeNull();
+      q.set("response_type", "code"); q.set("code_challenge_method", "plain");
+      expect((await fetch(`${t.base}/authorize?${q}`, { redirect: "manual" })).status).toBe(400);
+    } finally { t.stop(); }
+  });
+
   it("the Allow answer must come from Instar's own page", async () => {
     const t = await start();
     try {

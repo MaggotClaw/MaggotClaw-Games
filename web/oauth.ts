@@ -76,12 +76,15 @@ export function createOAuth(d: OAuthDeps) {
     if (d.limited(req, "oauth-register", 30)) return oauthError(res, 429, "slow_down", "Too many registrations from here. Wait 15 minutes.");
     const raw = await d.readBody(req, 20_000);
     let body: Record<string, unknown> = {};
-    try { body = JSON.parse(raw || "{}"); } catch { return oauthError(res, 400, "invalid_client_metadata", "Send JSON."); }
+    try { const v = JSON.parse(raw || "{}"); if (v && typeof v === "object" && !Array.isArray(v)) body = v; else throw new Error("not an object"); }
+    catch { d.strike(req, "oauth-register"); return oauthError(res, 400, "invalid_client_metadata", "Send JSON."); }
     const uris = Array.isArray(body.redirect_uris) ? body.redirect_uris.map(String).slice(0, 10) : [];
     if (!uris.length || !uris.every(okRedirect)) { d.strike(req, "oauth-register"); return oauthError(res, 400, "invalid_redirect_uri", "redirect_uris must be https addresses, or http on 127.0.0.1 or localhost."); }
     const auth = body.token_endpoint_auth_method;
     if (auth != null && auth !== "none") return oauthError(res, 400, "invalid_client_metadata", "Only public clients (token_endpoint_auth_method none, with PKCE) are taken.");
     const name = String(body.client_name ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 60) || "An AI app";
+    // every registration counts, good or bad: at most 30 from one place in 15 minutes (review 2026-12-06)
+    d.strike(req, "oauth-register");
     const client: OAuthClient = { id: `instar_app_${b64u(randomBytes(12))}`, name, redirectUris: uris, createdAt: Date.now(), lastUsedAt: null };
     d.mutate((s) => {
       const list = s.oauthClients;
@@ -118,14 +121,15 @@ export function createOAuth(d: OAuthDeps) {
       `<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="color-scheme" content="dark light">` +
       `<title>${esc(title)} // Instar</title><link rel="icon" type="image/png" href="/icon.png"><script src="/kit-theme.js"></script>` +
       `<link rel="stylesheet" href="/kit-fonts.css"><link rel="stylesheet" href="/kit-tokens.css"><link rel="stylesheet" href="/kit-theme.css"><link rel="stylesheet" href="/style.css"></head>` +
-      `<body><main class="page oauth"><div class="card">${inner}</div></main></body></html>`;
+      `<body><main class="page oauth"><div class="oauth-top"><span>Instar</span><button type="button" data-mc-theme-toggle></button></div><div class="card">${inner}</div></main></body></html>`;
   }
 
   function authorizeGet(req: IncomingMessage, res: ServerResponse, url: URL) {
     const q = url.searchParams;
     const ask = checkAsk(q);
     if (typeof ask === "string") return d.send(res, 400, page("Cannot connect", `<h1>Cannot connect</h1><p>${esc(ask)}</p>`), "text/html; charset=utf-8");
-    const fail = (error: string, description: string) => go(res, back(ask.redirectUri, { error, error_description: description, state: ask.state, iss: base }));
+    // A malformed ask is shown here, not sent back, so /authorize never works as a redirector (review 2026-12-06).
+    const fail = (_error: string, description: string) => d.send(res, 400, page("Cannot connect", `<h1>Cannot connect</h1><p>The app asked in a way Instar does not take. ${esc(description)}</p>`), "text/html; charset=utf-8");
     if (q.get("response_type") !== "code") return fail("unsupported_response_type", "Only response_type=code.");
     if (q.get("code_challenge_method") !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(ask.challenge)) return fail("invalid_request", "PKCE with S256 is required.");
     if (ask.res && ask.res.replace(/\/$/, "") !== resource && ask.res.replace(/\/$/, "") !== base) return fail("invalid_target", `The resource is ${resource}.`);
@@ -141,17 +145,17 @@ export function createOAuth(d: OAuthDeps) {
       `<p>Signed in as <strong>${esc(person.name)}</strong> (${esc(person.role)}). After you press Allow, you go back to <strong>${esc(host)}</strong>.</p>`,
       `<form method="post" action="/authorize">${hidden}`,
       `<fieldset><legend>What may this AI do?</legend>`,
-      `<label><input type="radio" name="level" value="full" checked> Full access. The AI may do what you may do on these pages.</label>`,
-      `<label><input type="radio" name="level" value="read"> Read only. The AI may read, and change nothing.</label></fieldset>`,
+      `<label class="check"><input type="radio" name="level" value="full" checked> Full access. The AI may do what you may do on these pages.</label>`,
+      `<label class="check"><input type="radio" name="level" value="read"> Read only. The AI may read, and change nothing.</label></fieldset>`,
       `<p>You can switch it off any time in Settings, Give your AI access.</p>`,
       `<div class="oauth-actions"><button type="submit" class="primary" name="answer" value="allow">Allow</button> <button type="submit" name="answer" value="deny">Cancel</button></div></form>`
     ].join("")), "text/html; charset=utf-8", { "content-security-policy": csp });
   }
 
   async function authorizePost(req: IncomingMessage, res: ServerResponse) {
-    if (!d.sameOrigin(req)) return d.json(res, 403, { error: "cross-site request refused" });
+    if (!d.sameOrigin(req)) return d.send(res, 403, page("Cannot connect", "<h1>Cannot connect</h1><p>Allow has to be pressed on Instar's own page. Start connecting again from the app.</p>"), "text/html; charset=utf-8");
     const person = d.person(req);
-    if (!person) return d.send(res, 401, page("Signed out", "<h1>Signed out</h1><p>Sign in to Instar and try connecting again.</p>"), "text/html; charset=utf-8");
+    if (!person) return d.send(res, 401, page("Signed out", `<h1>Signed out</h1><p>Your Instar sign-in ended. Sign in, then start connecting again from the app.</p><div class="oauth-actions"><a class="button primary" href="/auth/mcg/start">Sign in with MaggotClaw</a></div>`), "text/html; charset=utf-8");
     const raw = await d.readBody(req, 20_000);
     const q = new URLSearchParams(raw ?? "");
     const ask = checkAsk(q);
@@ -195,7 +199,8 @@ export function createOAuth(d: OAuthDeps) {
         if (!person) return "The person who allowed this is no longer on Instar's list.";
         if (s.tokens.filter((t) => t.personId === person.id && !t.revoked && !(t.expiresAt && t.expiresAt <= Date.now())).length >= d.maxSignins)
           return `${person.name} already has ${d.maxSignins} AI sign-ins working. Switch one off in Settings first.`;
-        const client = s.oauthClients.find((x) => x.id === c.clientId)!;
+        const client = s.oauthClients.find((x) => x.id === c.clientId);
+        if (!client) return "This app is no longer known to Instar. Remove the connector and add it again.";
         client.lastUsedAt = Date.now();
         const t: Token = { id: d.newId(), name: client.name, kind: "ai", hash: "", createdBy: person.name, createdAt: Date.now(), lastUsedAt: null, level: c.level, personId: person.id, expiresAt: null, label: `Connected app ${client.name}`, oauthClientId: client.id };
         const keys = issue(t);

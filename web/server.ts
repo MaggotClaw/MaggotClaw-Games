@@ -535,6 +535,12 @@ export function createWebServer(opts: WebOptions) {
     json: (res, status, v, extra) => json(res, status, v, extra),
     readBody, sameOrigin, limited, strike
   });
+  function keyRanOut(req: IncomingMessage): boolean {
+    const m = String(req.headers.authorization || "").match(/^Bearer\s+(\S+)$/i);
+    if (!m) return true;
+    const t = store.load().tokens.find((x) => x.hash === sha256(m[1]) && x.kind === "ai");
+    return !!t && !t.revoked && !!t.accessUntil && t.accessUntil <= Date.now();
+  }
   // What an app with no key or a used-up key is told, so it can start the sign-in by itself.
   const aiChallenge = (req: IncomingMessage) => ({ "www-authenticate": /^Bearer\s+\S/i.test(String(req.headers.authorization || "")) ? `${oauth.challenge()}, error="invalid_token"` : oauth.challenge() });
 
@@ -580,7 +586,7 @@ export function createWebServer(opts: WebOptions) {
 
     // ---- Sign in with Instar for AI apps (OAuth, 2026-12-06) ----
     if (p.startsWith("/.well-known/oauth-protected-resource")) return json(res, 200, oauth.prMeta(), { "access-control-allow-origin": "*" });
-    if (p.startsWith("/.well-known/oauth-authorization-server") || p.startsWith("/.well-known/openid-configuration")) return json(res, 200, oauth.asMeta(), { "access-control-allow-origin": "*" });
+    if (p.startsWith("/.well-known/oauth-authorization-server")) return json(res, 200, oauth.asMeta(), { "access-control-allow-origin": "*" });
     if (p === "/register") {
       if (method !== "POST") return json(res, 405, { error: "POST client metadata as JSON (RFC 7591)." }, { allow: "POST" });
       return oauth.register(req, res);
@@ -600,7 +606,9 @@ export function createWebServer(opts: WebOptions) {
       if (method !== "POST") return json(res, 405, { error: "POST JSON-RPC to /mcp" }, { allow: "POST" });
       if (limited(req, "token", 20)) return json(res, 429, { error: "Too many bad keys. Wait 15 minutes." });
       const token = tokenFrom(req, "ai");
-      if (!token) { strike(req, "token"); return json(res, 401, { error: noAiKey(req) }, aiChallenge(req)); }
+      // An app with no key (the first look before it signs in) or with a known access key that only ran out is not
+      // guessing, so it is not counted: claude.ai connectors share outgoing addresses (review 2026-12-06).
+      if (!token) { if (!keyRanOut(req)) strike(req, "token"); return json(res, 401, { error: noAiKey(req) }, aiChallenge(req)); }
       const actor = aiActor(token);
       const raw = await readBody(req, 2_000_000);
       if (raw == null) return json(res, 413, { error: "too big" });
