@@ -6,11 +6,14 @@ phase1: A asks (reader->approved as reader by the test owner on the web), B asks
 phase2: the test owner makes an AI token marked "may handle access requests"; through /mcp it lists and turns B
         down with a reason; B sees it; the token is revoked.
 Accounts are made on the box (the hub allows 5 sign-ups per IP per hour). Never prints passwords or cookies."""
-import json, sys
+import json, os, sys
 from live_common import SITE, results, ok, Browser     # the Browser and ok() it shares with live_check.py
 
 def save(path, **browsers):
-    json.dump({k: v.jars for k, v in browsers.items()} | {"extra": EXTRA}, open(path, "w"))
+    # write beside it first, so a crash mid-write never leaves phase2 a half state file
+    with open(path + ".tmp", "w") as f:
+        json.dump({k: v.jars for k, v in browsers.items()} | {"extra": EXTRA}, f)
+    os.replace(path + ".tmp", path)
 
 def load(path):
     d = json.load(open(path))
