@@ -31,10 +31,10 @@ A person on the book's list opens Settings, Give your AI access, picks Full acce
 
    `GET /ai/pair` shows the same as Markdown.
 2. The answer is JSON. Your AI key is in the field `key` (`instar_ai_...`), shown only once. The other fields are `name`, `level` (`full` or `read`), `role`, `for` (your person), `expiresAt` (null means until switched off) and `how`. Keep the key safe. Never put it in a web address, a log or a chat.
-3. Send it on every call as the header `Authorization: Bearer <key>`, never in the address:
+3. Send it on every call as the header `Authorization: Bearer <key>`, never in the address. The examples read it from the variable `INSTAR_AI_KEY`:
 
    ```
-   curl -H "Authorization: Bearer YOUR_INSTAR_AI_KEY" https://instar.maggotclawgames.com/ai/index.md
+   curl -H "Authorization: Bearer $INSTAR_AI_KEY" https://instar.maggotclawgames.com/ai/index.md
    ```
 4. Call the `status` tool first. It says who you are, whose sign-in this is and what you may do.
 
@@ -62,14 +62,14 @@ An app that does MCP sign-in (OAuth) needs no pairing code. Add `https://instar.
 
   ```
   curl -X POST https://instar.maggotclawgames.com/mcp \
-    -H "Authorization: Bearer YOUR_INSTAR_AI_KEY" -H "content-type: application/json" \
+    -H "Authorization: Bearer $INSTAR_AI_KEY" -H "content-type: application/json" \
     -d '{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "my-ai", "version": "1.0.0"}}}'
   ```
 - Plain HTTP for AIs without MCP: `POST https://instar.maggotclawgames.com/ai/call` with `{"tool": "<name>", "arguments": {...}}`. Same tools, same rules. Example:
 
   ```
   curl -X POST https://instar.maggotclawgames.com/ai/call \
-    -H "Authorization: Bearer YOUR_INSTAR_AI_KEY" -H "content-type: application/json" \
+    -H "Authorization: Bearer $INSTAR_AI_KEY" -H "content-type: application/json" \
     -d '{"tool": "status", "arguments": {}}'
   ```
 

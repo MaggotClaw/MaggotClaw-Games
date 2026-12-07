@@ -1,2 +1,8 @@
 # Function names (getDropboxCreds, setDropboxCreds) in an import line, not a token.
 5f407ec9170bdb04addaf933de7e012b0a93ac24:src/ChatScreen.tsx:dropbox-api-token:8
+# llms.txt curl examples. Placeholders (instar_ai_..., YOUR_INSTAR_AI_KEY), never a real key (checked 2026-12-06, MF-07d198).
+dcabf369ec201eb72efd999386106e60aa045ea1:web/public/llms.txt:curl-auth-header:37
+d74826f56e378cba4271e9b01dbd2c5f79faebfd:web/public/llms.txt:curl-auth-header:37
+d74826f56e378cba4271e9b01dbd2c5f79faebfd:web/public/llms.txt:curl-auth-header:64
+d74826f56e378cba4271e9b01dbd2c5f79faebfd:web/public/llms.txt:curl-auth-header:71
+a1948ccc1572e406ddd81cb24047a0d1f80ab355:web/public/llms.txt:curl-auth-header:22
