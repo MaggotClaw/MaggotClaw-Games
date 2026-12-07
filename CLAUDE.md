@@ -33,11 +33,10 @@ short.
 
 ## Before every build
 
-Bump the version. **All three files must move together:**
-
-- `package.json`
-- `src-tauri/tauri.conf.json`
-- `src-tauri/Cargo.toml`
+Bump the version in `package.json`. The installer takes it from there
+(`"version": "../package.json"` in `src-tauri/tauri.conf.json`, since
+2026-12-06). Move `src-tauri/Cargo.toml` (and its `Cargo.lock` line) to the
+same number so the two never disagree.
 
 Never ship two builds carrying the same version — installers are named by
 version, so the second silently overwrites the first and neither he nor anyone
