@@ -2,15 +2,15 @@
  * No Google Fonts call: a privacy product does not tell a third party who opened a page.
  *
  * Inter 4.1 (variable, weights 100-900; MaggotClaw uses 400/500/600 only)
- *   (c) 2016 The Inter Project Authors, github.com/rsms/inter, SIL OFL 1.1 -> Inter-OFL.txt
+ *   (c) 2016 The Inter Project Authors, github.com/rsms/inter, SIL OFL 1.1 -> OFL-Inter.txt
  * JetBrains Mono 2.304 (static 400/500/600, for numbers, codes and hashes)
  *   (c) 2020 The JetBrains Mono Project Authors, github.com/JetBrains/JetBrainsMono,
- *   SIL OFL 1.1 -> JetBrainsMono-OFL.txt
+ *   SIL OFL 1.1 -> OFL-JetBrainsMono.txt
  * Files are unmodified from the official GitHub releases. Keep each OFL.txt beside its
  * files and list both fonts in the third-party notices (decision D18).
  *
  * Bricolage Grotesque (variable: weight 200-800, width 75-100; Latin subset; kit 1.1, 2026-11-02)
- *   (c) 2022 The Bricolage Grotesque Project Authors, SIL OFL 1.1 -> Bricolage-OFL.txt
+ *   (c) 2022 The Bricolage Grotesque Project Authors, SIL OFL 1.1 -> OFL-Bricolage.txt
  *
  * Web Instar copy: flat file names, because its server only serves top-level files from public/.
  * The family names match the stacks in ../tokens.css (--font-family-sans, --font-family-mono). */

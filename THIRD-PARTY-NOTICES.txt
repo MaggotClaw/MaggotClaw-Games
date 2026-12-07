@@ -40,17 +40,17 @@ use.
 
 Inter 4.1 (InterVariable)
 Copyright 2016 The Inter Project Authors
-License: SIL Open Font License 1.1 (src/kit/fonts/inter/OFL.txt, web/public/Inter-OFL.txt)
+License: SIL Open Font License 1.1 (src/kit/fonts/inter/OFL.txt, web/public/OFL-Inter.txt)
 Source: https://github.com/rsms/inter
 
 Bricolage Grotesque (variable, Latin subset)
 Copyright 2022 The Bricolage Grotesque Project Authors
-License: SIL Open Font License 1.1 (src/kit/fonts/bricolage/OFL.txt, web/public/Bricolage-OFL.txt)
+License: SIL Open Font License 1.1 (src/kit/fonts/bricolage/OFL.txt, web/public/OFL-Bricolage.txt)
 Source: https://github.com/ateliertriay/bricolage
 
 JetBrains Mono 2.304
 Copyright 2020 The JetBrains Mono Project Authors
-License: SIL Open Font License 1.1 (src/kit/fonts/jetbrains-mono/OFL.txt, web/public/JetBrainsMono-OFL.txt)
+License: SIL Open Font License 1.1 (src/kit/fonts/jetbrains-mono/OFL.txt, web/public/OFL-JetBrainsMono.txt)
 Source: https://github.com/JetBrains/JetBrainsMono
 
 Both fonts come from the MaggotClaw design kit, self-hosted and unmodified; they

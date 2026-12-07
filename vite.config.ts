@@ -19,7 +19,7 @@ const kitTheme = (): Plugin => ({
     // the font licences (SIL OFL) go out beside the hashed font files in assets/
     for (const [dir, name] of [["bricolage", "Bricolage"], ["inter", "Inter"], ["jetbrains-mono", "JetBrainsMono"]]) {
       const ofl = fileURLToPath(new URL(`./src/kit/fonts/${dir}/OFL.txt`, import.meta.url));
-      this.emitFile({ type: "asset", fileName: `assets/${name}-OFL.txt`, source: readFileSync(ofl) });
+      this.emitFile({ type: "asset", fileName: `assets/OFL-${name}.txt`, source: readFileSync(ofl) });
     }
   }
 });
