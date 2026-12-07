@@ -1,4 +1,5 @@
 {
   "short": "Write, organize and listen to your book, with an editor that knows its canon.",
-  "long": "Instar is a book-writing program from MaggotClaw Games. It keeps a book's chapters, drafts, blueprints and reference files in order, reads any chapter aloud in a natural voice, and gives the author an editor that checks new writing against the book's own canon.\n\nChapters open page-exact, the way they look in Word, with the sentence being read lit up as the voice goes. Readers and editors the author invites get only the files their role allows, can leave comments and propose changes, and the author approves or turns them down. Everything stays on your own PC and your own Dropbox."
+  "long": "Instar is a book-writing program from MaggotClaw Games. It keeps a book's chapters, drafts, blueprints and reference files in order, reads any chapter aloud in a natural voice, and gives the author an editor that checks new writing against the book's own canon.\n\nChapters open page-exact, the way they look in Word, with the sentence being read lit up as the voice goes. Readers and editors the author invites get only the files their role allows, can leave comments and propose changes, and the author approves or turns them down. Everything stays on your own PC and your own Dropbox.",
+  "privacy_url": "https://maggotclawgames.com/#/privacy"
 }
