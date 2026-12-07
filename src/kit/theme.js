@@ -3,8 +3,8 @@
  * Load it in <head> BEFORE the stylesheets, as a normal script (not defer, not module), so the saved side is set
  * before the first paint:
  *
- *   <html data-mc-app="tether" data-mc-default="light">      data-mc-default: light for websites, dark for desktop
- *   <script src="theme.js"></script>                         programs and game tools (dark if left out)
+ *   <html data-mc-app="tether" data-mc-default="dark">       data-mc-default: dark for every program and website
+ *   <script src="theme.js"></script>                         (owner rule; dark if left out)
  *
  * Put the controls anywhere, this file fills them in and keeps them in step:
  *   <button data-mc-theme-toggle></button>                   quick toggle for the top bar or a menu
