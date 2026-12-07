@@ -17,6 +17,8 @@ src-tauri/resources/libgcc_s_seh-1.dll
 src-tauri/resources/libstdc++-6.dll
 src-tauri/resources/libwinpthread-1.dll
 /work/
+# dated hand backups (file.bak-YYYY-MM-DD), kept on disk until the owner clears them
+*.bak-*
 
 # Large third-party binaries. These are free re-downloads (see THIRD-PARTY-NOTICES.txt
 # for the exact sources) and are far too big for GitHub, so they stay out of Git.
