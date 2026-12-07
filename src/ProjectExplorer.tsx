@@ -1,6 +1,4 @@
 import { invoke } from "@tauri-apps/api/core";
-import { BrowserSpeechPlayer } from "./speech";
-import { loadVoiceSettings } from "./voiceSettings";
 import { openContentWindow } from "./App";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { compareVersions, parseDoc, type ParsedDoc, type ProjectDocument } from "./projectDocs";
@@ -149,20 +147,6 @@ export function ProjectExplorer({ onBack }: { onBack: () => void }) {
       return;
     }
     setSelected(parsed);
-  }
-
-  // Reads whatever text is highlighted in the viewer out loud with the same
-  // voice as Reader Mode. Reading nothing highlighted reads nothing.
-  const voice = useRef(new BrowserSpeechPlayer());
-  useEffect(() => () => voice.current.stop(), []);
-  const [speaking, setSpeaking] = useState(false);
-  function readSelection() {
-    if (speaking) { voice.current.stop(); setSpeaking(false); return; }
-    const text = window.getSelection()?.toString().trim();
-    if (!text) return;
-    const rate = loadVoiceSettings(localStorage.getItem("long-rot-reader-name") || "local").speechRate;
-    setSpeaking(true);
-    voice.current.speak(text.slice(0, 4000), [0.65, 0.8, 1, 1.2, 1.4].includes(rate) ? rate : 1, () => setSpeaking(false), () => setSpeaking(false));
   }
 
   // Word files are sealed packages, so their text is pulled out once and kept
