@@ -467,6 +467,15 @@ fn openai_safe_error(status: u16, value: &Value) -> String {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // one copy only: starting Instar again brings the open window to the front instead (Master-50 pick, 2026-12-06)
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            use tauri::Manager;
+            if let Some(main) = app.get_webview_window("main") {
+                let _ = main.unminimize();
+                let _ = main.show();
+                let _ = main.set_focus();
+            }
+        }))
         .invoke_handler(tauri::generate_handler![
             mcp_call,
             fetch_latest_release,
