@@ -404,6 +404,19 @@ mod word_tests {
     }
 
     #[test]
+    fn docx_round_trips_through_zip() {
+        use std::io::Write;
+        let path = std::env::temp_dir().join(format!("mcg-zip-test-{}.docx", std::process::id()));
+        let mut zip = ZipWriter::new(fs::File::create(&path).unwrap());
+        zip.start_file("word/document.xml", SimpleFileOptions::default().compression_method(CompressionMethod::Deflated)).unwrap();
+        zip.write_all(b"<w:p><w:r><w:t>Black water keeps</w:t></w:r></w:p>").unwrap();
+        zip.finish().unwrap();
+        let text = docx_text(&path);
+        fs::remove_file(&path).ok();
+        assert_eq!(count_words(&text.unwrap()), 3);
+    }
+
+    #[test]
     fn dividers_are_not_words() {
         assert_eq!(count_words("════ THE LONG ROT ════ — -"), 3);
     }
