@@ -20,7 +20,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { UpdateChecker } from "./UpdateChecker";
 import { ThemeSwitch, ThemeToggle } from "./theme";
 import { ChatScreen } from "./ChatScreen";
-import { getDiscordName, setDiscordName, getRequestWebhook, setRequestWebhook, isDiscordWebhook, requestAnnouncement, sendRequestToDiscord, fetchDiscordRequests, postUnlockToDiscord, postUnlockDecline, postRoleGrant, fetchRoleGrants, markMessageHandled, discordReadingConfigured, getBotToken, setBotToken, getRequestsChannelId, setRequestsChannelId, getRelayChannelId, setRelayChannelId, messagingConnected, type DiscordRequestMessage } from "./discordLink";
+import { getDiscordName, setDiscordName, getRequestWebhook, setRequestWebhook, isDiscordWebhook, requestWebhookConfigured, NO_WEBHOOK_MESSAGE, requestAnnouncement, sendRequestToDiscord, fetchDiscordRequests, postUnlockToDiscord, postUnlockDecline, postRoleGrant, fetchRoleGrants, markMessageHandled, discordReadingConfigured, getBotToken, setBotToken, getRequestsChannelId, setRequestsChannelId, getRelayChannelId, setRelayChannelId, messagingConnected, type DiscordRequestMessage } from "./discordLink";
 import { checkProjectSync, syncNote } from "./startupSync";
 import { ACCESS_LEVEL_LABELS, fetchSharedAccessMap, loadAccessMap, publishAccessMap, setFileAccess, type FileAccessMap } from "./fileAccess";
 import { fetchSharedChapterFiles, loadChapterFiles, publishChapterFiles, setChapterFile, type ChapterFileMap } from "./chapterFiles";
@@ -1489,7 +1489,7 @@ export function App() {
   }
 
   if (screen === "request-access") {
-    return <RequestAccess role={role} code={requestCode} onSend={sendAccessRequest} onCancel={() => { setRequestCode(""); setScreen("home"); }} />;
+    return <RequestAccess role={role} code={requestCode} webhookSet={requestWebhookConfigured()} onSend={sendAccessRequest} onCancel={() => { setRequestCode(""); setScreen("home"); }} />;
   }
 
   if (screen === "unlock") {
@@ -1835,7 +1835,7 @@ export function App() {
               : feedbackMessage(item);
             void sendRequestToDiscord(body).then((sent) => {
               if (sent) markFeedbackSent(item.id);
-              setStatus(sent ? "Sent to MaggotClaw. Thank you." : "Saved here — it will go when the connection is back.");
+              setStatus(sent ? "Sent to MaggotClaw. Thank you." : requestWebhookConfigured() ? "Saved here — it will go when the connection is back." : `${NO_WEBHOOK_MESSAGE} It is saved here.`);
               setFeedbackText("");
             }).finally(() => setFeedbackBusy(false));
           }}>{feedbackBusy ? "Sending…" : "Send To MaggotClaw"}</button>
@@ -2143,6 +2143,10 @@ export function App() {
     return <main className="app-shell comments-shell">
       <header className="topbar"><button className="text-button" onClick={() => setScreen("library")}>← Back</button><span className="eyebrow">My Comments</span><button className="who-chip" onClick={() => setScreen("profile")} title="Your profile">{readerName} · {roleLabel(role)}</button></header>
       <section className="comments-heading"><div><h1>Saved Comments</h1><p>{savedComments.length} saved safely on this device.</p></div><button onClick={exportComments} disabled={!savedComments.length}>Save Comments File</button><button className="primary" disabled={!unsent.length || commentsSending} onClick={async () => {
+        if (!requestWebhookConfigured()) {
+          setCommentsNote(`${NO_WEBHOOK_MESSAGE} Your comments are still saved here. Nothing was lost.`);
+          return;
+        }
         setCommentsSending(true);
         setCommentsNote(`Sending ${unsent.length} comment${unsent.length === 1 ? "" : "s"} to the owner…`);
         let sent = 0;
@@ -3008,7 +3012,7 @@ function CodeBox({ label, code, hint }: { label: string; code: string; hint: str
   </div>;
 }
 
-function RequestAccess({ role, code, onSend, onCancel }: { role: ProjectRole; code: string; onSend: (role: ProjectRole, reason: string) => void; onCancel: () => void }) {
+function RequestAccess({ role, code, webhookSet, onSend, onCancel }: { role: ProjectRole; code: string; webhookSet: boolean; onSend: (role: ProjectRole, reason: string) => void; onCancel: () => void }) {
   // Offer only roles above the current one — you cannot request less, and you
   // cannot request the owner role (that stays with the author).
   const options = ROLE_ORDER.filter((r) => ROLE_ORDER.indexOf(r) > ROLE_ORDER.indexOf(role) && r !== "administrator");
@@ -3020,6 +3024,7 @@ function RequestAccess({ role, code, onSend, onCancel }: { role: ProjectRole; co
   if (code) {
     return <main className="app-shell settings-panel">
       <p className="eyebrow">Request Access</p><h1>Send this to the owner</h1>
+      {!webhookSet && <p className="update-status warn">{NO_WEBHOOK_MESSAGE}</p>}
       <p>Copy the code below and send it to the owner any way you like — text, email, chat. They approve it and send you back an unlock code.</p>
       <CodeBox label="Your request code" code={code} hint="Send it to the owner, then use “Enter unlock code” when they reply." />
       <div className="form-actions"><button className="primary" onClick={onCancel}>Done</button></div>
@@ -3032,6 +3037,7 @@ function RequestAccess({ role, code, onSend, onCancel }: { role: ProjectRole; co
     <label>Access you're requesting<select value={requested} onChange={(event) => setRequested(event.target.value as ProjectRole)}>
       {options.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
     </select></label>
+    {!webhookSet && <p className="update-status warn">No Discord webhook is set on this computer, so the request will not reach the owner by itself. You will get a code to send them yourself.</p>}
     <label>Why do you need it? (optional)<textarea rows={4} value={reason} placeholder="A short note helps the owner decide." onChange={(event) => setReason(event.target.value)} /></label>
     <div className="form-actions"><button onClick={onCancel}>Cancel</button><button className="primary" disabled={!options.length} onClick={() => onSend(requested, reason)}>Send request</button></div>
   </main>;
@@ -3646,6 +3652,7 @@ function Settings({ initial, voiceOnly, onSave, onCancel, onRequestAccess, onEnt
       </label>
       {webhook && !isDiscordWebhook(webhook) && <small className="update-status warn">That does not look like a Discord webhook address.</small>}
       {webhook && isDiscordWebhook(webhook) && <small className="update-status ok">Access requests will arrive in your Discord channel automatically.</small>}
+      {!webhook.trim() && <small className="update-status warn">No webhook is set. Access requests, feedback and comments from this computer will not reach Discord until one is pasted here.</small>}
       <label>Discord bot key (lets the app read the requests channel)
         <input type="password" value={botToken} placeholder="Paste the bot token from the Discord Developer Portal" onChange={(event) => setBotTokenState(event.target.value)} autoComplete="off" />
       </label>

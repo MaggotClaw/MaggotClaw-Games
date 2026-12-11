@@ -1,13 +1,13 @@
 // Discord glue: where the team server lives, each person's Discord name, and the
 // webhook that carries access requests straight into the owner's channel.
 //
-// The webhook URL is configuration, not a secret worth guarding — anyone with
-// the app can post to that one channel and nothing else. It can be baked in
-// here or pasted into Settings by the owner without a rebuild.
+// The webhook address is a secret: anyone who has it can post into the owner's
+// channel. It is never written in the source. The owner pastes it into Settings
+// on each computer, and it is read from that setting only. With no webhook set,
+// nothing goes to Discord and the screens say so plainly.
 
 export const DEFAULT_DISCORD_INVITE = "";
 export const DEFAULT_REQUESTS_CHANNEL = "1210102876547055668";
-export const DEFAULT_REQUEST_WEBHOOK = "https://discord.com/api/webhooks/1527522590636249158/qvNLNfNvWPeunVaIrSnghDpWScbINXuzVO36MVkTcQFilbZvDeG19H3J0eLeLDbd-gpC";
 
 export function getDiscordName(profile: string): string {
   try {
@@ -23,17 +23,28 @@ export function setDiscordName(profile: string, discordName: string): void {
   } catch { /* ignore */ }
 }
 
+export const REQUEST_WEBHOOK_KEY = "mcg-discord-webhook";
+
+// The owner's setting, or "" when none is set. There is no built-in default.
 export function getRequestWebhook(): string {
   try {
-    return (localStorage.getItem("mcg-discord-webhook") || DEFAULT_REQUEST_WEBHOOK).trim();
+    return (localStorage.getItem(REQUEST_WEBHOOK_KEY) || "").trim();
   } catch {
-    return DEFAULT_REQUEST_WEBHOOK;
+    return "";
   }
 }
 
+// True when this computer has a usable webhook, so requests can reach Discord.
+export function requestWebhookConfigured(): boolean {
+  return isDiscordWebhook(getRequestWebhook());
+}
+
+// Said wherever a send could not go because no webhook is set.
+export const NO_WEBHOOK_MESSAGE = "No Discord webhook is set on this computer, so this could not be sent to the owner automatically.";
+
 export function setRequestWebhook(url: string): void {
   try {
-    localStorage.setItem("mcg-discord-webhook", url.trim());
+    localStorage.setItem(REQUEST_WEBHOOK_KEY, url.trim());
   } catch { /* ignore */ }
 }
 
@@ -344,7 +355,7 @@ export async function fetchRelayMessages(): Promise<RelayChatMessage[]> {
 }
 
 // Post a chat line: through the bot when the key is present (reaches the relay
-// channel), otherwise through the baked-in webhook so nobody is ever silenced.
+// channel), otherwise through the webhook set in Settings, when there is one.
 export async function postRelayMessage(input: { room?: string; to?: string; author: string; text: string }): Promise<boolean> {
   if (!("__TAURI_INTERNALS__" in window)) return false;
   const content = formatChatLine(input);
