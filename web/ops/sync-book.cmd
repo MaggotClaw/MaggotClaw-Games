@@ -5,4 +5,7 @@ rem Log: %USERPROFILE%\.instar\sync.log
 cd /d "%~dp0..\.."
 echo ==== %DATE% %TIME% >> "%USERPROFILE%\.instar\sync.log"
 node --no-warnings web\sync-up.ts >> "%USERPROFILE%\.instar\sync.log" 2>&1
-echo exit %ERRORLEVEL% >> "%USERPROFILE%\.instar\sync.log"
+set "SYNC_EXIT=%ERRORLEVEL%"
+echo exit %SYNC_EXIT% >> "%USERPROFILE%\.instar\sync.log"
+rem Pass the real result on, so the scheduled task shows a failed sync instead of 0.
+exit /b %SYNC_EXIT%
